@@ -482,6 +482,8 @@ check(7, "ui-servers-5: dismissing the restore dialog never restores", async () 
       getSelectedBackup: () => null,
       getDesktopApiState: () => ({ hasBackups: true, api: { backups: { restore: async (request) => { restores.push(request); return request.preview ? {} : { restore: {} }; } } } }),
       createNodeActionContext: () => ({ nodeId: "local" }),
+      // 218-A: the restore confirmation names its computer (ISTU impact rows).
+      getInstanceNodeLabel: () => "This PC",
       isNodeActionStillCurrent: () => true,
       AnxRestorePreview: { describeRestorePreview: () => null },
       formatDateTime: String,

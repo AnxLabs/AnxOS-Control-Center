@@ -33113,16 +33113,8 @@ async function removeDockerImage(ref) {
 }
 
 async function removeDockerVolume(name) {
-  if (!(await createSecurityConfirmation({
-    title: "Remove Docker volume?",
-    message: `${name} may contain application or game-server data. This cannot be undone.`,
-    impact: {
-      computer: getInstanceNodeLabel(getDockerNodePayload()),
-      data: "Deleted for good, including any game or app data stored in it.",
-    },
-    phrase: name,
-    confirmLabel: "Remove Volume",
-  }))) return;
+  const impact = { computer: getInstanceNodeLabel(getDockerNodePayload()), data: "Deleted for good, including any game or app data stored in it." };
+  if (!(await createSecurityConfirmation({ title: "Remove Docker volume?", message: `${name} may contain application or game-server data. This cannot be undone.`, impact, phrase: name, confirmLabel: "Remove Volume" }))) return;
   await runDockerOperationRecord("Remove Docker volume", name, () => getDockerApi().removeVolume(name, getDockerNodePayload()));
   await refreshDockerResources("volumes");
 }

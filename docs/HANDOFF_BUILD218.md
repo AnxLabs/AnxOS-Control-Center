@@ -185,3 +185,40 @@ open animation ends), `agent-update-ux-smoke` 10, `marketplace-search-smoke` 6,
 `anxhost-design-tokens`: PASS. Capability inventory 1,580 rows, 0 unmapped.
 `build215-ui-qa` was edited (one assertion's label) but not run: it needs Docker
 Desktop and the disposable `anx215-a` node.
+
+## 218-I Stabilization and RC preparation
+
+### Security and data-handling review
+
+- **New IPC:** `updates:cancel-download` (settings:write, owner only) and
+  `updates:history` (system:read). Both are in the permission matrix
+  (`permission-matrix-smoke`: 80 families, 422 channels) and go through the
+  existing `requirePermission` guard. No other IPC, preload alias or Agent
+  route changed.
+- **Authentication, authorization and confirmations unchanged.** The Agent
+  overview in Settings › Updates uses the existing `nodes:agentUpdateOverview`
+  (unlocked owner, settings:write); others see "Unlock AnxHost…" or "Only the
+  owner…". Every confirmation still asks under the same rule
+  (`update-experience-smoke` I4); impact rows only add text.
+- **Update integrity unchanged or stronger.** Checksum, size and Authenticode
+  checks, the busy guard and the shutdown handoff are untouched; the channel
+  guard only refuses more. A cancelled or corrupted download never reaches
+  "downloaded" (X1, X3).
+- **No sensitive data in new records or screens.** `app-update-history.json`
+  keeps versions, builds, event names and codes only, validated by pattern
+  (H1 caught and fixed a version field that would have passed a URL). Agent
+  rows show names and builds that the Agent Control page already shows. All
+  new renderer text goes in with `textContent`.
+- **No production change.** No push, signed build, deployment, Supabase,
+  DNS, workflow, signing or Agent change on a real computer. No other AnxLabs
+  repository was modified.
+
+### Upgrade compatibility
+
+- Frozen identifiers unchanged (`frozen-identifiers-smoke` PASS). Settings,
+  `updates.json` (schema 2, unchanged) and the Agent protocol are unchanged.
+- The history is a new, separate file; Build 217 ignores it if the user goes
+  back, and the updater never depends on it.
+- Build 216 and 217 clients update as before: their metadata carries the
+  same "Private Alpha" channel the guard matches (`website/config.js`,
+  `write-update-manifest.js`).
