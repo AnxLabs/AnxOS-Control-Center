@@ -3,9 +3,177 @@
 This file holds the plan of the build in progress first, then the plans of
 earlier builds, kept unchanged as the record.
 
+- **Build 218: Operation Unity** (in progress, below)
 - **Build 217: Operation Refinement** (published 2026-11-27 as `v2.0-build217` from RC1 `9e1b3455`, below)
 - **Build 216: AnxHost CC Rebirth** (complete; published 2026-11-27, see
   "Build 216" further down)
+
+---
+
+# Build 218: Operation Unity
+
+| Field | Value |
+| --- | --- |
+| Product | **AnxHost Control Center v2.0 Build 218** |
+| Status | Plan written 2026-11-27 (21:04 -07:00) from the owner's Build 218 brief, after the ISTU, SAUS, Release Fabric and ALSP contracts were checked against their real sources (section 1). Local implementation under way; stop at the signed RC approval gate. Record: `docs/HANDOFF_BUILD218.md`. |
+| Baseline | `origin/dev` at `d1f93acd` (Build 217 published from RC1 `9e1b3455`, `v2.0-build217`; website metadata `ce517144`). Verified 2026-11-27: `release.json` says 2.0 Build 217 Private Alpha. |
+| Development branch | `claude/anxhost-build-218`, created from `d1f93acd` (the worktree's starting branch pointed at an old Build 210 commit and was left alone) |
+| Governing protocol | `AGENTS.md` (ADP) |
+| Handoff | `docs/HANDOFF_BUILD218.md` |
+| Contract record | `docs/anxhost/SHARED_SERVICES_CONTRACT.md` |
+| Motto | 216 made it beautiful. 217 made it fast. 218 makes it simple and connected. |
+
+## 1. What the shared services actually are (verified 2026-11-27)
+
+Read before planning, from the real sources (paths and commits are in the
+contract record):
+
+- **ISTU** ("Insanely Simple To Use") is Sona's experience philosophy, recorded
+  as four milestones in Sona's `docs/release/m1-istu-1..4` (zero confusion,
+  intent first, invisible complexity with visible safety, seamless
+  everywhere). Sona's implementation is React/TSX, so **no component is
+  reusable** in AnxHost's plain-JS renderer. AnxHost adopts the principles and
+  their evidence style, not the code.
+- **SAUS** (Shared AnxLabs Update Service) is the Rust library `saus-core`
+  0.1.0 on **unmerged** AnxBrowse branches (`isolation-test-environments`,
+  `integration/anxbrowse-real-disposable-20261111`). AnxBrowse `main` (0.19.0)
+  does not update through it; it only writes the readiness signal a future
+  M3 needs. SAUS has no network transport, no production signing key, and a
+  three-number version policy that cannot carry AnxHost's version + build.
+- **An AnxHost SAUS adapter already exists**: Codex Campaign 026
+  (`anxlab-work/agent/codex-c08cdb`, `aa84d9d3`, 2026-11-11, on a Build 210
+  base) built the disabled, development-only `anxos-control-center-disposable/v1`
+  adapter over the existing updater, with 16 runtime checks. Its own record
+  ends **🔴 RELEASE BLOCKED** on owner gates (production key custody, real
+  package qualification, owner sign-in coverage). It is not merged into `dev`.
+- **Release Fabric** (`rfab`) is the verification runner. AnxHost already maps
+  its checks in `release-fabric.checks.yml`; the GitHub release workflow stays
+  the authoritative build and signing path.
+- **ALSP** accepts only fixed adapter sets, and every set names an update
+  adapter. The only AnxHost set names the Campaign 026 adapter, whose code is
+  not on `dev`, so a truthful descriptor for this branch would be refused.
+
+### Consequences for Build 218
+
+- SAUS **cannot** become AnxHost's production update path in this build
+  without new signing keys, a changed update channel and the unmerged library.
+  Each of those needs the owner's separate approval. Build 218 does not create
+  a second SAUS engine and does not rebuild Campaign 026.
+- AnxHost keeps its working update chain (HTTPS metadata, SHA-256 and size,
+  Authenticode publisher pin, graceful shutdown handoff, the Rust Setup and
+  NSIS engine, Agent package updates) and makes it **SAUS-ready** by the
+  contract's own rules: channel separation, real progress and cancel, an
+  update history, readable failure and recovery states.
+- **Owner decisions** (recorded, not assumed): merge Campaign 026's disabled
+  adapter into `dev`; SAUS key custody and an M3/M4 schedule; an ALSP rule that
+  accepts a project without an update adapter.
+
+## 2. Phases
+
+One active writer, in this order. Each phase gets a local checkpoint commit
+and an entry in the handoff (start and finish times, commits, tests,
+blockers).
+
+```
+218-0 Context and plan -> 218-B/D Contracts -> 218-F Update safety (main process)
+  -> 218-C/E Unified update experience -> 218-A ISTU across workflows
+  -> 218-G Build 217 leftovers -> 218-H Node 01 readiness
+  -> 218-I Stabilization and RC preparation (stop at the signed RC gate)
+```
+
+Update safety comes before the update UI because the UI shows its states.
+
+### 218-B/D — Contracts
+
+`docs/anxhost/SHARED_SERVICES_CONTRACT.md`: what each shared service owns,
+what AnxHost owns, the adapter boundary, the missing contracts and who must
+supply them, and the Campaign 026 status. No other AnxLabs repository is
+changed.
+
+### 218-F — Update safety (main process)
+
+- **Channels:** a release whose declared channel differs from the installed
+  channel is never offered as an update. The app says that a release exists on
+  another channel, and that switching is the user's choice. Releases without a
+  channel (older metadata) keep today's behaviour, so Build 216 and 217 paths
+  keep working.
+- **Cancel:** a running download can be cancelled; the partial file is removed
+  and the state says "cancelled", not "failed".
+- **History:** the app records its own update events (verified download,
+  failed or cancelled download, install refused while busy, installer opened,
+  update confirmed after restart, update not confirmed) in a bounded file with
+  no paths or credentials. Agent update history stays where it is.
+- Regression checks: wrong channel, wrong platform or architecture, bad
+  checksum, cancel, interrupted handoff, no false success, history redaction.
+
+### 218-C/E — One update experience
+
+Settings › Updates becomes one place that answers, in plain words: is there
+an update; what is updated (this app, each computer's Agent); why (release
+notes); will servers stop; is data kept; about how long; what to do if it
+fails. It shows real download progress with Cancel, each computer's Agent
+build and whether it can be updated (with the blocker in words), and a
+combined history. App and Agent updates stay separate internally: the Agent
+update itself still runs from Agent Control, one computer at a time, with its
+existing checks. Technical details stay one click away.
+
+### 218-A — ISTU across workflows
+
+- One shared "what happens" block in the existing security confirmation:
+  what it does, which computer, what permission, whether servers stop,
+  whether data is kept, what happens if it fails. Optional and backwards
+  compatible.
+- Applied to the consequential actions of the brief's workflows where the
+  facts can be stated truthfully from the code: app and Agent updates, Agent
+  pairing and repair, server delete and restore, Docker containers, network
+  exposure, AnxNet, Phone Access.
+- Copy and progressive-disclosure fixes found by reading each workflow.
+  Confirmations, authentication, permissions and destructive-action guards are
+  never removed or weakened; Build 216's visual identity stays.
+
+### 218-G — Build 217 leftovers
+
+- Template author: catalog data says "AnxOS"; cards show "AnxHost" (display
+  only, data and frozen identifiers unchanged).
+- Startup sound: saved choices stay. Reported to the owner, no silent change.
+- Owner items reported separately: a real sign-in, activation and recovery on
+  `anxhost.anxlabs.net`; the Supabase Site URL and redirect list (a production
+  change needing approval).
+
+### 218-H — Node 01 readiness
+
+Make adding a second or third computer clear and reliable, tested with
+fixture Agents and disposable environments only. No real machine is
+provisioned, changed or updated. No Build 219 Blueprints or Build 220 fleet
+work.
+
+### 218-I — Stabilization and RC preparation
+
+Capability inventory, security review, focused suites, then the release gate
+once; release notes, known limitations, architecture notes and the handoff.
+Stop at the signed RC approval gate.
+
+## 3. Test strategy
+
+As Build 217 (section 4 below): focused checks while developing, earlier
+evidence reused and cited by commit, the full gate once at 218-I, no test
+weakened. Real `node_modules` in this worktree (`npm ci`), so the package
+closure checks run here.
+
+## 4. Approval boundaries
+
+As Build 217 (section 5 below), plus: merging Campaign 026, SAUS signing keys,
+production update-channel changes, ALSP or SAUS changes in other repositories,
+and Supabase changes each need the owner's separate approval. Approvals from
+earlier builds do not carry forward.
+
+## 5. Decision log
+
+| Date | Decision |
+| --- | --- |
+| 2026-11-27 | Build 218 "Operation Unity" from the owner's brief: solo, no Ultracode, no `/goal`, checkpoint commits, stop at the signed RC gate. |
+| 2026-11-27 | SAUS stays a documented adapter boundary in this build: its production use needs keys, a channel change and an unmerged library, each owner-approved. Campaign 026 is kept on its branch, not rebuilt and not merged without the owner. |
+| 2026-11-27 | No `alsp.project.json` on `dev`: the registry would refuse a truthful one. |
 
 ---
 

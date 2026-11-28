@@ -27,6 +27,8 @@ function registerUpdatesIpc(updateManager) {
   registerHandler("updates:getState", authorizeUpdate("system:read", "get-state"), () => updateManager.getState());
   registerHandler("updates:check", authorizeUpdate("system:read", "check"), (_, options = {}) => updateManager.check({ ...options, forceNotify: !options.silent }));
   registerHandler("updates:download", authorizeUpdate("settings:write", "download"), () => updateManager.download());
+  registerHandler("updates:cancel-download", authorizeUpdate("settings:write", "cancel-download"), () => updateManager.cancelDownload());
+  registerHandler("updates:history", authorizeUpdate("system:read", "history"), () => updateManager.getHistory());
   registerHandler("updates:open-downloaded", authorizeUpdate("settings:write", "open-downloaded"), () => updateManager.install());
   registerHandler("updates:install", authorizeUpdate("settings:write", "install"), () => updateManager.install());
   registerHandler("updates:open-download", authorizeUpdate("settings:write", "open-download"), () => updateManager.openDownload());

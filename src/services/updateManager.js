@@ -9,7 +9,7 @@ const path = require("path");
 const { openExternalUrl } = require("./externalUrlService");
 const { OFFICIAL_SITE_ORIGIN, PRIMARY_SITE_ORIGIN } = require("../shared/officialSite");
 const { sanitize, sanitizeForDiagnostics } = require("../shared/redaction");
-const { getReleaseInfo } = require("../shared/releaseConfig");
+const { getReleaseInfo, normalizeChannel: normalizeReleaseChannel } = require("../shared/releaseConfig");
 const { decideMigrationRecovery, verifyRecoveryPoint } = require("../shared/migrationRecoveryPolicy");
 const { verifyInstallerSignature } = require("../shared/installerSignature");
 
@@ -32,6 +32,33 @@ const UPDATE_MANIFEST_URLS = [
 const UPDATE_STATUS_CHANNEL = "updates:status";
 const UPDATE_CHECK_INTERVAL_MS = 60 * 60 * 1000;
 const UPDATE_STORE_SCHEMA_VERSION = 2;
+// 218-F: the app's own update events, kept apart from updates.json so a
+// history problem can never block an update (and older builds ignore it).
+const UPDATE_HISTORY_FILENAME = "app-update-history.json";
+const UPDATE_HISTORY_LIMIT = 100;
+const UPDATE_HISTORY_EVENTS = new Set([
+  "download-verified",
+  "download-failed",
+  "download-cancelled",
+  "install-postponed",
+  "installer-opened",
+  "install-failed",
+  "update-confirmed",
+  "update-not-confirmed",
+]);
+
+// 218-F: a release that declares a channel is offered only to installs on
+// that same channel (the channel names come from the shared release
+// contract). Metadata without a channel keeps the earlier behaviour, so the
+// paths Build 216 and 217 clients use keep working. Users are never moved
+// between channels by an update check.
+function resolveChannelMatch(declaredChannel, installedChannel) {
+  const declared = String(declaredChannel || "").trim();
+  const installed = normalizeReleaseChannel(installedChannel);
+  if (!declared) return { matches: true, releaseChannel: null, installedChannel: installed };
+  const releaseChannel = normalizeReleaseChannel(declared);
+  return { matches: releaseChannel === installed, releaseChannel, installedChannel: installed };
+}
 
 function normalizeUpdateRepository(value) {
   const repository = String(value || "").trim();
@@ -487,8 +514,10 @@ class UpdateManager extends EventEmitter {
     this.notifiedVersions = new Set();
     this.interval = null;
     this.storePath = "";
+    this.historyPath = "";
     this.storeError = null;
     this.activeDownload = null;
+    this.cancelRequested = false;
     this.activeRequests = new Set();
     this.installHandoff = null;
     this.pendingInstallerPath = null;
@@ -510,6 +539,7 @@ class UpdateManager extends EventEmitter {
 
   initialize() {
     this.storePath = path.join(app.getPath("userData"), "config", "updates.json");
+    this.historyPath = path.join(path.dirname(this.storePath), UPDATE_HISTORY_FILENAME);
     this.loadStore();
     this.reconcilePendingInstall();
     this.bindAutoUpdaterEvents();
@@ -648,6 +678,12 @@ class UpdateManager extends EventEmitter {
     if (reachedTarget && this.pendingInstall.status !== "launch-confirmed") {
       this.pendingInstall = { ...this.pendingInstall, status: "launch-confirmed", confirmedAt: new Date().toISOString(), guidance: null };
       this.saveStore();
+      this.recordHistory("update-confirmed", {
+        fromVersion: this.pendingInstall.previousVersion,
+        fromBuild: this.pendingInstall.previousBuild,
+        toVersion: current.version,
+        toBuild: current.build,
+      });
     } else if (!reachedTarget && ["handed-off", "handoff-pending"].includes(this.pendingInstall.status)) {
       // 217-E: "handoff-pending" means the app was closing for the update and
       // stopped before the installer opened (a crash or a forced end).
@@ -658,8 +694,86 @@ class UpdateManager extends EventEmitter {
         guidance: "The previous version is still running. Retry the verified installer or reinstall the recorded previous version; user data is stored outside application binaries.",
       };
       this.saveStore();
+      this.recordHistory("update-not-confirmed", {
+        fromVersion: current.version,
+        fromBuild: current.build,
+        toVersion: target.version,
+        toBuild: target.build,
+      });
     }
     return this.pendingInstall;
+  }
+
+  readHistory() {
+    if (!this.historyPath) return [];
+    try {
+      const parsed = JSON.parse(fs.readFileSync(this.historyPath, "utf8"));
+      return Array.isArray(parsed?.entries) ? parsed.entries.filter((entry) => entry && UPDATE_HISTORY_EVENTS.has(entry.event)) : [];
+    } catch {
+      return [];
+    }
+  }
+
+  getHistory() {
+    return this.readHistory().slice(0, UPDATE_HISTORY_LIMIT);
+  }
+
+  // Never throws: a history that cannot be written must not stop an update.
+  // Entries hold versions, builds, outcomes and codes only, never paths,
+  // URLs or messages that could carry personal data.
+  recordHistory(event, details = {}) {
+    if (!this.historyPath || !UPDATE_HISTORY_EVENTS.has(event)) return null;
+    const toBuild = Number(details.toBuild);
+    const fromBuild = Number(details.fromBuild);
+    // Only a plain dotted version is kept; anything else (a URL, a path) is dropped.
+    const strictVersion = (value) => {
+      const version = normalizeVersion(value);
+      return /^\d{1,6}(\.\d{1,6}){0,3}$/.test(String(version || "")) ? version : null;
+    };
+    const entry = {
+      id: `${Date.now().toString(36)}-${crypto.randomBytes(3).toString("hex")}`,
+      at: new Date().toISOString(),
+      kind: "app",
+      event,
+      fromVersion: strictVersion(details.fromVersion),
+      fromBuild: Number.isInteger(fromBuild) ? fromBuild : null,
+      toVersion: strictVersion(details.toVersion),
+      toBuild: Number.isInteger(toBuild) ? toBuild : null,
+      code: /^[A-Z0-9_]{1,64}$/.test(String(details.code || "")) ? details.code : null,
+    };
+    try {
+      const entries = [entry, ...this.readHistory()].slice(0, UPDATE_HISTORY_LIMIT);
+      fs.mkdirSync(path.dirname(this.historyPath), { recursive: true });
+      const tempPath = `${this.historyPath}.${process.pid}.${Date.now()}.tmp`;
+      fs.writeFileSync(tempPath, `${JSON.stringify({ schemaVersion: 1, entries }, null, 2)}\n`, { mode: 0o600 });
+      fs.renameSync(tempPath, this.historyPath);
+      return entry;
+    } catch (error) {
+      this.log("Update history could not be saved.", { code: error?.code || "UPDATE_HISTORY_WRITE_FAILED" }, "warn");
+      return null;
+    }
+  }
+
+  releaseTarget() {
+    const current = getReleaseInfo();
+    return {
+      fromVersion: current.version,
+      fromBuild: current.build,
+      toVersion: this.state.latest?.latestReleaseVersion || null,
+      toBuild: this.state.latest?.latestBuild ?? null,
+    };
+  }
+
+  // 218-F: the user can stop a running download. The partial file is removed
+  // by downloadFile's abort path and the state reads "cancelled", not failed.
+  cancelDownload() {
+    if (!this.state.downloadInFlight || !this.activeDownload) {
+      return { cancelled: false, message: "No update is downloading.", state: this.getState() };
+    }
+    this.cancelRequested = true;
+    this.log("Download cancel requested.");
+    this.activeDownload.abort();
+    return { cancelled: true };
   }
 
   log(message, details = {}, level = "info") {
@@ -755,7 +869,17 @@ class UpdateManager extends EventEmitter {
     const asset = pickUpdateAsset(release);
     const releaseKey = latestBuild === null ? latestVersion : `${latestVersion}-build${latestBuild}`;
     const skipped = releaseKey ? this.skippedVersions.has(releaseKey) : false;
-    const hasUpdate = Boolean(latestVersion && compareReleaseBuilds({ version: latestVersion, build: latestBuild }, { version: currentVersion, build: currentBuild }) > 0 && asset);
+    const newer = Boolean(latestVersion && compareReleaseBuilds({ version: latestVersion, build: latestBuild }, { version: currentVersion, build: currentBuild }) > 0);
+    const channelMatch = resolveChannelMatch(release?.channel, currentRelease.channel);
+    const hasUpdate = Boolean(newer && asset && channelMatch.matches);
+    if (newer && !channelMatch.matches) {
+      this.log("A newer release on another channel was not offered.", {
+        code: "UPDATE_CHANNEL_MISMATCH",
+        releaseChannel: channelMatch.releaseChannel,
+        installedChannel: channelMatch.installedChannel,
+        latestBuild,
+      }, "warn");
+    }
     const latestLabel = release?.releaseLabel || formatReleaseLabel(latestVersion, latestBuild, release?.channel || "");
     const currentLabel = currentRelease.compactLabel;
     // Downgrade signalling: an update check must never imply that going back to
@@ -782,6 +906,12 @@ class UpdateManager extends EventEmitter {
       latestReleaseVersion: latestVersion || null,
       latestBuild,
       channel: release?.channel || null,
+      installedChannel: channelMatch.installedChannel,
+      // Set only when a newer build exists on a channel this install is not
+      // on: the UI says so and leaves switching to the user.
+      otherChannelRelease: newer && !channelMatch.matches
+        ? { channel: channelMatch.releaseChannel, label: latestLabel || latestVersion }
+        : null,
       releaseKey,
       releaseName: release?.name || release?.tag_name || null,
       releaseDate: release?.published_at || null,
@@ -1019,6 +1149,8 @@ class UpdateManager extends EventEmitter {
       return { downloaded: false, message: "No update is available.", state: this.getState() };
     }
     this.state.downloadInFlight = true;
+    this.cancelRequested = false;
+    this.state.error = null;
     this.state.downloadedPath = null;
     this.state.signature = null;
     this.state.status = "downloading";
@@ -1041,10 +1173,22 @@ class UpdateManager extends EventEmitter {
       this.state.status = "downloaded";
       this.state.progress = { ...this.state.progress, percent: 100 };
       this.log("Download completed.", { path: downloadedPath });
+      this.recordHistory("download-verified", this.releaseTarget());
       this.emitStatus("downloaded", { update, path: downloadedPath });
       return { downloaded: true, path: downloadedPath, update, state: this.getState() };
     } catch (error) {
       this.state.downloadInFlight = false;
+      if (this.cancelRequested && error?.code === "UPDATE_CANCELLED") {
+        this.cancelRequested = false;
+        this.state.status = "cancelled";
+        this.state.error = null;
+        this.state.progress = null;
+        this.log("Download cancelled; the partial file was removed.");
+        this.recordHistory("download-cancelled", this.releaseTarget());
+        this.emitStatus("download-cancelled", {});
+        return { downloaded: false, cancelled: true, state: this.getState() };
+      }
+      this.recordHistory("download-failed", { ...this.releaseTarget(), code: error?.code || "UPDATE_DOWNLOAD_FAILED" });
       this.state.status = "error";
       this.state.error = error?.message || "Update download failed.";
       this.log("Download failed.", { code: error?.code || "UPDATE_DOWNLOAD_FAILED", message: this.state.error }, "error");
@@ -1072,6 +1216,7 @@ class UpdateManager extends EventEmitter {
         const blocking = await this.installHandoff.findBlockingWork();
         if (blocking.length) {
           this.log("Install postponed until work on this PC finishes.", { blocking: blocking.map((entry) => entry.kind || entry.source) }, "warn");
+          this.recordHistory("install-postponed", { ...this.releaseTarget(), code: "UPDATE_BUSY" });
           return {
             installed: false,
             code: "UPDATE_BUSY",
@@ -1113,12 +1258,14 @@ class UpdateManager extends EventEmitter {
       this.pendingInstall = { ...this.pendingInstall, status: "handed-off", handedOffAt: new Date().toISOString() };
       this.saveStore();
       this.log("Install handoff completed.", { path: this.state.downloadedPath });
+      this.recordHistory("installer-opened", this.releaseTarget());
       return { installed: true };
     } catch (error) {
       if (this.pendingInstall?.status === "handoff-pending") {
         this.pendingInstall = { ...this.pendingInstall, status: "handoff-failed", failedAt: new Date().toISOString(), errorCode: error?.code || "UPDATE_INSTALL_FAILED" };
         try { this.saveStore(); } catch {}
       }
+      this.recordHistory("install-failed", { ...this.releaseTarget(), code: error?.code || "UPDATE_INSTALL_FAILED" });
       if (String(error?.code || "").startsWith("UPDATE_INSTALLER_")) {
         this.state.signature = { applicable: true, verified: false, code: error.code, ...(error.details || {}) };
       }
@@ -1144,10 +1291,23 @@ class UpdateManager extends EventEmitter {
       this.pendingInstall = { ...this.pendingInstall, status: "handed-off", handedOffAt: new Date().toISOString() };
       this.saveStore();
       this.log("Install handoff completed after shutdown.", { path: installerPath });
+      this.recordHistory("installer-opened", {
+        fromVersion: this.pendingInstall?.previousVersion,
+        fromBuild: this.pendingInstall?.previousBuild,
+        toVersion: this.pendingInstall?.targetVersion,
+        toBuild: this.pendingInstall?.targetBuild,
+      });
       return { opened: true };
     } catch (error) {
       this.pendingInstall = { ...this.pendingInstall, status: "handoff-failed", failedAt: new Date().toISOString(), errorCode: error?.code || "UPDATE_INSTALL_FAILED" };
       try { this.saveStore(); } catch {}
+      this.recordHistory("install-failed", {
+        fromVersion: this.pendingInstall?.previousVersion,
+        fromBuild: this.pendingInstall?.previousBuild,
+        toVersion: this.pendingInstall?.targetVersion,
+        toBuild: this.pendingInstall?.targetBuild,
+        code: error?.code || "UPDATE_INSTALL_FAILED",
+      });
       this.log("Install handoff failed after shutdown.", { code: error?.code || "UPDATE_INSTALL_FAILED", message: error?.message || String(error) }, "error");
       return { opened: false, code: error?.code || "UPDATE_INSTALL_FAILED" };
     }
@@ -1189,6 +1349,10 @@ class UpdateManager extends EventEmitter {
 
 module.exports = {
   ROLLBACK_STATUSES,
+  UPDATE_HISTORY_EVENTS,
+  UPDATE_HISTORY_FILENAME,
+  UPDATE_HISTORY_LIMIT,
+  resolveChannelMatch,
   UPDATE_STATUS_CHANNEL,
   UPDATE_STORE_SCHEMA_VERSION,
   UpdateManager,

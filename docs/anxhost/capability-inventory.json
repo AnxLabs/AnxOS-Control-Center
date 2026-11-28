@@ -1034,6 +1034,14 @@
    "destination": "Shell › Update dialog"
   },
   {
+   "id": "CAP-UPDATE-IPC-updates-canceldownload",
+   "kind": "ipc",
+   "area": "region:update-modal",
+   "hook": "api.updates.cancelDownload",
+   "wave": "A1",
+   "destination": "Shell › Update dialog"
+  },
+  {
    "id": "CAP-UPDATE-IPC-updates-check",
    "kind": "ipc",
    "area": "region:update-modal",
@@ -1054,6 +1062,14 @@
    "kind": "ipc",
    "area": "region:update-modal",
    "hook": "api.updates.getState",
+   "wave": "A1",
+   "destination": "Shell › Update dialog"
+  },
+  {
+   "id": "CAP-UPDATE-IPC-updates-history",
+   "kind": "ipc",
+   "area": "region:update-modal",
+   "hook": "api.updates.history",
    "wave": "A1",
    "destination": "Shell › Update dialog"
   },

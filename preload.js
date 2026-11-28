@@ -137,6 +137,8 @@ const desktopApi = {
     getState: () => ipcRenderer.invoke("updates:getState"),
     check: (options = {}) => ipcRenderer.invoke("updates:check", options),
     download: () => ipcRenderer.invoke("updates:download"),
+    cancelDownload: () => ipcRenderer.invoke("updates:cancel-download"),
+    history: () => ipcRenderer.invoke("updates:history"),
     install: () => ipcRenderer.invoke("updates:install"),
     skip: (version) => ipcRenderer.invoke("updates:skip", { version }),
     openDownloaded: () => ipcRenderer.invoke("updates:open-downloaded"),

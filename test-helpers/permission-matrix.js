@@ -705,14 +705,14 @@ const IPC_FAMILIES = [
     tier: "system:read",
     guard: "permission",
     allow: ["owner-unlocked", "operator-unlocked", "viewer-unlocked"],
-    channels: ["updates:getState", "updates:check", "updates:open-release"],
+    channels: ["updates:getState", "updates:check", "updates:open-release", "updates:history"],
   },
   {
     id: "updates-manage",
     tier: "settings:write",
     guard: "permission",
     allow: ["owner-unlocked"],
-    channels: ["updates:download", "updates:open-downloaded", "updates:install", "updates:open-download", "updates:skip"],
+    channels: ["updates:download", "updates:cancel-download", "updates:open-downloaded", "updates:install", "updates:open-download", "updates:skip"],
   },
   {
     id: "developer-updates",
