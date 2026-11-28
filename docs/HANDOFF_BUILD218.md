@@ -273,14 +273,36 @@ package checks run in CI.
 version and notes · `dba19f94` gate fixes · `563f9795` gate record · plus the
 final handoff commit.
 
+## RC1 readiness after the SAUS hold (2026-11-28)
+
+The owner held RC1 on 2026-11-27 to make SAUS production-ready, then
+decoupled SAUS production activation from Build 218 on 2026-11-28: Build 218
+ships on AnxHost's existing trusted updater.
+
+| Check | Result |
+| --- | --- |
+| Build 218 code | Unchanged since the gate (`3498781a`); this re-check changed only `docs/KNOWN_LIMITATIONS.md` and this handoff |
+| SAUS code in Build 218 | None. `sausUpdateAdapter.js` exists only on `claude/saus-anxhost-dev`, disabled in packaged builds |
+| Updater | The Build 218 update path as gated: channel guard, real progress and Cancel, update history, Authenticode publisher check, graceful shutdown handoff to AnxHost Setup |
+| ISTU and update-safety work | All 218-A to 218-H changes preserved |
+| `dev` | Still `d1f93acd`; pushing `claude/anxhost-build-218` is a fast-forward of 7 commits plus this re-check |
+| Validation | The 218-I evidence above stands (rc:validate, release tier 158/158), because no code changed; `git diff --check` and the release-docs check re-run for the documentation change |
+
+SAUS is recorded as independent shared infrastructure awaiting production
+acceptance (repository `AnxLabs/SAUS`, pull request #1 not merged). It is not
+integrated into AnxHost in production, and Build 218 makes no SAUS claim.
+
 ## Next (needs the owner)
 
 1. **Push and signed RC1:** approval to push `claude/anxhost-build-218` to
    `dev` (fast-forward from `d1f93acd`) and run `windows-release.yml`. Then the
    RC report and `confirmed` for the in-place upgrade on the owner's PC.
-2. **Campaign 026:** merge its disabled SAUS adapter into `dev`, or keep it
-   on its branch.
-3. **SAUS:** key custody and when AnxBrowse M3 / AnxHost M4 are scheduled.
+2. **SAUS (separate from Build 218):** merge of `AnxLabs/SAUS` pull request
+   #1, the key ceremony (D1 signing computer deferred), the R2 feed, then
+   per-app wiring in a later build. Campaign 026 is superseded by the
+   `claude/saus-anxhost-dev` adapter branch.
+3. **SAUS ALSP rule:** fast-forward of `anxlab-work/agent/codex-5746a7` by
+   `abc4047`, by the ALSP owner.
 4. **Account checks:** a real sign-in, activation and password recovery on
    `anxhost.anxlabs.net` (the owner's account).
 5. **Supabase:** whether to fix the Auth Site URL and redirect list (production

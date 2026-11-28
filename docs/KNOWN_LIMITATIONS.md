@@ -30,12 +30,14 @@ These limitations are acceptable for Private Alpha if they are clearly communica
 
 ## Build 218
 
-- **SAUS is not AnxHost's update path yet.** Updates still use AnxHost's own
-  verified chain (HTTPS metadata, SHA-256 and size, the Authenticode publisher
-  check, the graceful shutdown handoff and AnxHost Setup). SAUS needs a merged
-  home, version + build ordering, an HTTPS transport and an owner-held signing
-  key first; the disabled Campaign 026 test adapter stays on its own branch.
-  See `docs/anxhost/SHARED_SERVICES_CONTRACT.md`.
+- **SAUS is not part of Build 218.** Updates use AnxHost's own verified chain
+  (HTTPS metadata, SHA-256 and size, the Authenticode publisher check, the
+  graceful shutdown handoff and AnxHost Setup). SAUS, the shared AnxLabs
+  update service, is an independent infrastructure project (private
+  repository `AnxLabs/SAUS`) awaiting production acceptance; the owner
+  decoupled its activation from this build on 2026-11-28. Its AnxHost
+  development adapter stays on its own branch (`claude/saus-anxhost-dev`),
+  disabled in packaged builds. See `docs/anxhost/SHARED_SERVICES_CONTRACT.md`.
 - **A release on another channel is never offered.** A build published as
   Beta or Development is shown as a notice on a Private Alpha install, never as
   an update. Switching channels means downloading that build yourself.
