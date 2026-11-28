@@ -15,7 +15,7 @@ earlier builds, kept unchanged as the record.
 | Field | Value |
 | --- | --- |
 | Product | **AnxHost Control Center v2.0 Build 218** |
-| Status | Plan written 2026-11-27 (21:04 -07:00) from the owner's Build 218 brief, after the ISTU, SAUS, Release Fabric and ALSP contracts were checked against their real sources (section 1). Local implementation under way; stop at the signed RC approval gate. Record: `docs/HANDOFF_BUILD218.md`. |
+| Status | Plan written 2026-11-27 (21:04 -07:00) from the owner's Build 218 brief, after the ISTU, SAUS, Release Fabric and ALSP contracts were checked against their real sources (section 1). 218-0, B/D, F, C/E, A, G (local items) and H done as local checkpoint commits; 218-I gate in progress. Stop at the signed RC approval gate. Record: `docs/HANDOFF_BUILD218.md`. |
 | Baseline | `origin/dev` at `d1f93acd` (Build 217 published from RC1 `9e1b3455`, `v2.0-build217`; website metadata `ce517144`). Verified 2026-11-27: `release.json` says 2.0 Build 217 Private Alpha. |
 | Development branch | `claude/anxhost-build-218`, created from `d1f93acd` (the worktree's starting branch pointed at an old Build 210 commit and was left alone) |
 | Governing protocol | `AGENTS.md` (ADP) |

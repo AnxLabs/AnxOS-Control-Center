@@ -7,7 +7,7 @@ These limitations are acceptable for Private Alpha if they are clearly communica
 - AnxOS Control Center is Private Alpha.
 - Do not present it as public beta, stable, or v1.0-ready.
 - No version bump, tag, or GitHub Release should be created for readiness-only documentation changes.
-- Current source identity is Version 2.0 Build 216, Private Alpha, per
+- Current source identity is Version 2.0 Build 218, Private Alpha, per
   `release.json`. Historical build-numbered reports are evidence for their named
   artifacts only; see `DOCUMENTATION_INDEX.md`. Availability of matching
   candidate artifacts must be proven separately and is not inferred from source
@@ -28,6 +28,28 @@ These limitations are acceptable for Private Alpha if they are clearly communica
 - Do not run the Agent as root just to bypass file, Docker, or provider permissions.
 - Local Agent automatic pairing is separate from remote Agent token workflows. Do not ask normal users to copy Local Agent tokens.
 
+## Build 218
+
+- **SAUS is not AnxHost's update path yet.** Updates still use AnxHost's own
+  verified chain (HTTPS metadata, SHA-256 and size, the Authenticode publisher
+  check, the graceful shutdown handoff and AnxHost Setup). SAUS needs a merged
+  home, version + build ordering, an HTTPS transport and an owner-held signing
+  key first; the disabled Campaign 026 test adapter stays on its own branch.
+  See `docs/anxhost/SHARED_SERVICES_CONTRACT.md`.
+- **A release on another channel is never offered.** A build published as
+  Beta or Development is shown as a notice on a Private Alpha install, never as
+  an update. Switching channels means downloading that build yourself.
+  Metadata without a channel is treated as before.
+- **Agent updates from this app are for Linux computers.** A Windows computer's
+  Agent updates when AnxHost is installed or updated on that computer. Settings
+  › Updates says so ("Updated another way").
+- **Update history starts with Build 218.** Earlier app updates are not in the
+  list; Agent update history from Build 213 on is.
+- **"How long" in Settings › Updates is a typical figure** (about 1 to 2
+  minutes, from the Build 217 acceptance on the owner's PC), not a measurement
+  of each computer.
+- **Onboarding step titles keep their names** ("Local Owner", "Prepare Node"),
+  because the Security page and the website use them too.
 ## Build 217
 
 - **The memory saving needs the startup sound off.** It is off for new
