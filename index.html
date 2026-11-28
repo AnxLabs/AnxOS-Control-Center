@@ -5146,10 +5146,43 @@
               <div class="settings-section__header">
                 <div>
                   <h3>Updates</h3>
-                  <p>Production updater status and Developer Git update status are kept separate.</p>
+                  <p>This app and the Agents on your computers, in one place. Each one updates separately, and nothing updates without you.</p>
                 </div>
                 <span class="status-pill status-pill--external">Updater</span>
               </div>
+              <div class="update-hub" data-update-hub>
+                <div class="update-hub__status" data-update-hub-status data-tone="info" role="status" aria-live="polite">
+                  <p class="eyebrow">AnxHost on this PC</p>
+                  <strong data-update-hub-headline>Updates are checked when AnxHost starts</strong>
+                  <p data-update-hub-detail></p>
+                  <p class="update-hub__notice" data-update-hub-notice hidden></p>
+                </div>
+                <div class="update-hub__progress" data-update-hub-progress hidden>
+                  <div class="update-hub__bar" role="progressbar" aria-label="Download progress" aria-valuemin="0" aria-valuemax="100" data-update-hub-bar><span data-update-hub-fill></span></div>
+                  <span class="update-hub__progress-text" data-update-hub-progress-text></span>
+                  <button class="inline-action" type="button" data-update-action="cancel">Cancel download</button>
+                </div>
+                <dl class="update-hub__facts" data-update-hub-facts hidden></dl>
+                <div class="update-hub__recovery" data-update-hub-recovery hidden>
+                  <strong>What you can do</strong>
+                  <ol data-update-hub-recovery-steps></ol>
+                </div>
+                <div class="update-hub__hub-actions">
+                  <button class="primary-button" type="button" data-update-action="download" hidden>Download update</button>
+                </div>
+                <div class="update-hub__agents">
+                  <h4>Agents on your computers</h4>
+                  <p class="platform-note" data-update-hub-agents-summary aria-live="polite">Open this page to see each computer's Agent.</p>
+                  <ul class="update-hub__list" data-update-hub-agents></ul>
+                  <button class="inline-action" type="button" data-update-hub-open-agents>Update Agents…</button>
+                </div>
+                <div class="update-hub__history">
+                  <h4>Update history</h4>
+                  <ul class="update-hub__list" data-update-hub-history><li class="platform-note">No updates recorded yet.</li></ul>
+                </div>
+              </div>
+              <details class="update-hub__technical" data-update-hub-technical>
+                <summary>Technical details</summary>
               <dl class="settings-about-grid">
                 <div><dt>Current Version</dt><dd data-about-field="version">Unavailable</dd></div>
                 <div><dt>Build</dt><dd data-about-field="build">Unavailable</dd></div>
@@ -5159,6 +5192,8 @@
                 <div><dt>Status</dt><dd data-update-about-status>Updates check automatically on startup.</dd></div>
                 <div><dt>Verification</dt><dd data-update-verification>Checked when an update is downloaded.</dd></div>
               </dl>
+              <p class="platform-note" data-update-hub-technical-error hidden></p>
+              </details>
               <div class="settings-actions">
                 <button class="inline-action" type="button" data-update-action="check">Check for Updates</button>
                 <button class="inline-action" type="button" data-update-action="release">View Release Notes</button>
@@ -5629,6 +5664,7 @@
             </div>
             <span data-update-progress-text>Preparing download...</span>
           </div>
+          <dl class="app-modal__details update-modal__facts" data-update-modal-facts hidden></dl>
           <section class="update-release-notes" data-update-release-notes hidden aria-label="Release notes"></section>
           <section class="update-rollback-caveat" data-update-rollback-caveat hidden aria-label="Rollback caveat"></section>
         </div>
@@ -5636,6 +5672,7 @@
           <button class="inline-action" type="button" data-update-action="skip">Skip This Version</button>
           <button class="inline-action" type="button" data-update-action="dismiss">Later</button>
           <button class="inline-action" type="button" data-update-action="open-download" hidden>Open Download</button>
+          <button class="inline-action" type="button" data-update-action="cancel" hidden>Cancel download</button>
           <button class="primary-button" type="button" data-update-action="primary">Download & Install</button>
         </footer>
       </section>
@@ -5834,6 +5871,8 @@
     <script src="src/shared/healthModel.js"></script>
     <script src="src/shared/connectivityDiagnostics.js"></script>
     <script src="src/shared/connectivityPresentation.js"></script>
+    <script src="src/shared/istuImpact.js"></script>
+    <script src="src/shared/updateExperience.js"></script>
     <script src="app.js"></script>
     <script src="src/renderer/homeDashboard.js"></script>
     <script src="src/renderer/serverView.js"></script>

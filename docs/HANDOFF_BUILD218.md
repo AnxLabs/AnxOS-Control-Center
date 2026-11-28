@@ -10,7 +10,7 @@ Contracts: `docs/anxhost/SHARED_SERVICES_CONTRACT.md`.
 | 218-0 Context and plan | **Complete.** Baseline verified, branch created, plan written. |
 | 218-B/D Contracts | **Complete** (documentation; no other repository changed). |
 | 218-F Update safety | **Complete; local checkpoint commit.** |
-| 218-C/E Unified update experience | Pending |
+| 218-C/E Unified update experience | **Complete; local checkpoint commit.** |
 | 218-A ISTU across workflows | Pending |
 | 218-G Build 217 leftovers | Pending |
 | 218-H Node 01 readiness | Pending |
@@ -77,3 +77,34 @@ Validation (2026-11-27):
 | `update-channel-history-smoke` (new, 15 checks: C1-C6, P1-P2, X1-X3, H1-H4) | PASS 15/15. Run against the 217 `updateManager.js` (temporary copy, removed): 3/15. C2 fails on behaviour (the Beta release is offered); C1/C6 fail on the missing `otherChannelRelease` field; C4-C5, X1-X3 and H1-H4 fail because the features do not exist. C3, P1 and P2 pass on both: existing behaviour kept. |
 | `update-download-safety`, `update-handoff` (10), `updates-ipc-authorization`, `update-rollback-signalling`, `permission-matrix` (80 families, 422 channels) | PASS |
 | Capability inventory regenerated deliberately: 1,575 rows (2 new IPC rows), 0 unmapped | PASS |
+
+## 218-C/E One update experience
+
+| Before | After |
+| --- | --- |
+| Settings › Updates was a developer grid ("Production updater status and Developer Git update status are kept separate") with version fields and a status line. Agent updates lived only in Agent Control; server updates elsewhere. | Settings › Updates opens on one plain status ("Build 218 is available", "You're up to date", "Download cancelled", "The update didn't pass its safety check") with the ISTU answers: what is updated, why (the first release-note line), whether servers stop, whether data is kept, how long, what permission, what happens if it fails. Real progress (aria-valuenow, MB of total) with Cancel. Recovery steps for every failure. Each computer's Agent with its build, whether it can be updated from here and, if not, why in words. One history for app and Agent updates. The technical grid (including the Phase 9 verification row) is folded under "Technical details" with the raw error. |
+| The update dialog showed versions and release notes. | It also shows the same servers, data, time, permission and failure answers before anything is installed, and Cancel while downloading. |
+
+- App and Agent updates stay separate: the hub reads `updates:*` and
+  `nodes:agentUpdateOverview` / `nodes:getAgentAutoUpdate`; Agent updates still
+  run from Agent Control ("Update Agents…" opens it), one computer at a time,
+  with their existing checks. Nothing updates a fleet at once.
+- Every sentence is backed by recorded behaviour: the shutdown answer is the
+  217-H review; "1 to 2 minutes" and the Helper's administrator approval are
+  the 217 RC acceptance (about 80 s of copying, two UAC prompts); the Agent
+  interruption text is the existing Update confirmation's.
+- Another channel's newer build is a notice, never an offer: "AnxHost never
+  switches channels for you".
+- Model: `src/shared/updateExperience.js` (pure, Node-tested). Styles:
+  `account.css`, tokens only (design-token check passes).
+
+Validation (2026-11-27):
+
+| Check | Result |
+| --- | --- |
+| `update-experience-smoke` (new, 20 checks: E1-E9, A1-A4, H1-H3, I1-I4) | PASS 20/20 |
+| `update-hub-ui-qa` (new, real app, 9 checks UH1-UH9, Dark and Light screenshots) | PASS 9/9 (added to the release tier) |
+| `phase9-ui-qa` (the folded verification row) | PASS 5/5 |
+| `anxhost-design-tokens-smoke` | PASS |
+| Capability inventory: 1,580 rows (7 new, all ticked after their checks), 0 unmapped | PASS |
+| Found in review of the screenshots: This PC's Agent read "Unknown build" | Fixed: "Same build as this app" (A3) |

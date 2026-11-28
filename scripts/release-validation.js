@@ -247,6 +247,8 @@ const TIERS = {
     ["node", ["scripts/window-close-ui-qa.js"]],
     // 217-A: My Servers keeps unchanged rows during idle polling.
     ["node", ["scripts/servers-list-polling-ui-qa.js"]],
+    // 218-C/E: Settings > Updates answers the ISTU questions, with real progress and Cancel.
+    ["node", ["scripts/update-hub-ui-qa.js"]],
     ["node", ["scripts/agent-deb-provenance-smoke.js"]],
     ["node", ["scripts/preserved-copy-dedupe-smoke.js"]],
     ["node", ["scripts/windows-signing-coverage-smoke.js"]],

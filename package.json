@@ -365,6 +365,7 @@
     "marketplace-search:smoke": "node scripts/marketplace-search-smoke.js",
     "update-handoff:smoke": "node scripts/update-handoff-smoke.js",
     "update-channel-history:smoke": "node scripts/update-channel-history-smoke.js",
+    "update-experience:smoke": "node scripts/update-experience-smoke.js",
     "mobile-polish:smoke": "node scripts/mobile-polish-smoke.js",
     "marketplace:readiness:smoke": "node scripts/marketplace-readiness-smoke.js",
     "marketplace:file-write-retry:smoke": "node scripts/marketplace-file-write-retry-smoke.js",

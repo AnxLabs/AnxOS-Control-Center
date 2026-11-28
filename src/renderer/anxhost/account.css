@@ -186,3 +186,194 @@
   outline: none;
   box-shadow: var(--ahx-focus-ring);
 }
+
+/* ---------------------------------------------------------------- Settings > Updates hub (Build 218-C/E)
+ * One update view in plain words: status, real progress with Cancel, what
+ * happens, recovery steps, each computer's Agent and the update history.
+ */
+:root[data-shell="ahx"] .update-hub {
+  display: grid;
+  gap: var(--ahx-space-4);
+  margin-bottom: var(--ahx-space-4);
+}
+
+:root[data-shell="ahx"] .update-hub__status {
+  display: grid;
+  gap: var(--ahx-space-1);
+  padding: var(--ahx-space-4);
+  border: var(--ahx-border-width) solid var(--ahx-border-subtle);
+  border-left: 4px solid var(--ahx-info);
+  border-radius: var(--ahx-radius-md);
+  background: var(--ahx-surface-2);
+}
+
+:root[data-shell="ahx"] .update-hub__status .eyebrow {
+  margin: 0;
+  color: var(--ahx-text-muted);
+  font-size: var(--ahx-text-xs);
+  letter-spacing: var(--ahx-tracking-caps);
+  text-transform: uppercase;
+}
+
+:root[data-shell="ahx"] .update-hub__status strong {
+  color: var(--ahx-text-primary);
+  font-size: var(--ahx-text-lg);
+}
+
+:root[data-shell="ahx"] .update-hub__status p {
+  margin: 0;
+  color: var(--ahx-text-secondary);
+}
+
+:root[data-shell="ahx"] .update-hub__status[data-tone="ok"] { border-left-color: var(--ahx-success); }
+:root[data-shell="ahx"] .update-hub__status[data-tone="warning"] { border-left-color: var(--ahx-warning); background: var(--ahx-warning-soft); }
+:root[data-shell="ahx"] .update-hub__status[data-tone="critical"] { border-left-color: var(--ahx-danger); background: var(--ahx-danger-soft); }
+:root[data-shell="ahx"] .update-hub__status[data-tone="busy"] { border-left-color: var(--ahx-accent); }
+
+:root[data-shell="ahx"] .update-hub__notice {
+  padding-top: var(--ahx-space-2);
+  border-top: var(--ahx-border-width) solid var(--ahx-border-subtle);
+}
+
+:root[data-shell="ahx"] .update-hub__progress {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ahx-space-3);
+}
+
+:root[data-shell="ahx"] .update-hub__bar {
+  flex: 1 1 240px;
+  height: 8px;
+  overflow: hidden;
+  border-radius: var(--ahx-radius-pill);
+  background: var(--ahx-surface-inset);
+}
+
+:root[data-shell="ahx"] .update-hub__bar span {
+  display: block;
+  height: 100%;
+  width: 0;
+  background: var(--ahx-accent);
+  transition: width 0.2s ease;
+}
+
+:root[data-shell="ahx"] .update-hub__progress-text {
+  color: var(--ahx-text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+:root[data-shell="ahx"] .update-hub__facts {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: var(--ahx-space-2) var(--ahx-space-4);
+  margin: 0;
+  padding: var(--ahx-space-3) var(--ahx-space-4);
+  border: var(--ahx-border-width) solid var(--ahx-border-subtle);
+  border-radius: var(--ahx-radius-md);
+  background: var(--ahx-surface-1);
+}
+
+:root[data-shell="ahx"] .update-hub__facts dt {
+  color: var(--ahx-text-muted);
+  font-weight: var(--ahx-weight-semibold);
+}
+
+:root[data-shell="ahx"] .update-hub__facts dd {
+  margin: 0;
+  color: var(--ahx-text-primary);
+  overflow-wrap: anywhere;
+}
+
+:root[data-shell="ahx"] .update-hub__recovery {
+  display: grid;
+  gap: var(--ahx-space-1);
+  color: var(--ahx-text-primary);
+}
+
+:root[data-shell="ahx"] .update-hub__recovery ol {
+  margin: 0;
+  padding-left: var(--ahx-space-5);
+  color: var(--ahx-text-secondary);
+}
+
+:root[data-shell="ahx"] .update-hub__hub-actions:empty,
+:root[data-shell="ahx"] .update-hub__hub-actions:has(> [hidden]:only-child) {
+  display: none;
+}
+
+:root[data-shell="ahx"] .update-hub__agents,
+:root[data-shell="ahx"] .update-hub__history {
+  display: grid;
+  gap: var(--ahx-space-2);
+  justify-items: start;
+}
+
+:root[data-shell="ahx"] .update-hub__agents h4,
+:root[data-shell="ahx"] .update-hub__history h4 {
+  margin: 0;
+  color: var(--ahx-text-primary);
+}
+
+:root[data-shell="ahx"] .update-hub__list {
+  display: grid;
+  gap: var(--ahx-space-2);
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+:root[data-shell="ahx"] .update-hub__item {
+  display: grid;
+  gap: var(--ahx-space-1);
+  padding: var(--ahx-space-2) var(--ahx-space-3);
+  border: var(--ahx-border-width) solid var(--ahx-border-subtle);
+  border-radius: var(--ahx-radius-sm);
+  background: var(--ahx-surface-1);
+  color: var(--ahx-text-secondary);
+}
+
+:root[data-shell="ahx"] .update-hub__item-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--ahx-space-2);
+}
+
+:root[data-shell="ahx"] .update-hub__item-head strong {
+  color: var(--ahx-text-primary);
+}
+
+:root[data-shell="ahx"] .update-hub__badge {
+  padding: 0 var(--ahx-space-2);
+  border-radius: var(--ahx-radius-pill);
+  background: var(--ahx-info-soft);
+  color: var(--ahx-text-primary);
+  font-size: var(--ahx-text-xs);
+}
+
+:root[data-shell="ahx"] .update-hub__item[data-tone="ok"] .update-hub__badge { background: var(--ahx-success-soft); }
+:root[data-shell="ahx"] .update-hub__item[data-tone="warning"] .update-hub__badge { background: var(--ahx-warning-soft); }
+:root[data-shell="ahx"] .update-hub__item[data-tone="critical"] .update-hub__badge { background: var(--ahx-danger-soft); }
+:root[data-shell="ahx"] .update-hub__item[data-tone="critical"] { border-color: var(--ahx-danger); }
+
+:root[data-shell="ahx"] .update-hub__blocker {
+  margin: 0;
+  color: var(--ahx-text-primary);
+}
+
+:root[data-shell="ahx"] .update-hub__technical {
+  margin-bottom: var(--ahx-space-3);
+}
+
+:root[data-shell="ahx"] .update-hub__technical > summary {
+  cursor: pointer;
+  color: var(--ahx-text-secondary);
+  font-weight: var(--ahx-weight-semibold);
+}
+
+:root[data-shell="ahx"] .update-hub__technical[open] > summary {
+  margin-bottom: var(--ahx-space-3);
+}

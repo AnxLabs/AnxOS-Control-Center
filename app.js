@@ -38940,7 +38940,17 @@ async function refreshProtectedStateAfterLocalOwnerAuthentication(authResult = {
   }
 }
 
-function createSecurityConfirmation({ title, message, phrase = "", confirmLabel = "Confirm", note = "", checkboxLabel = "", checkboxChecked = false, details = [], eyebrow = "Security Confirmation" } = {}) {
+// 218-A (ISTU): `impact` adds the shared "what happens" rows (what it does,
+// which computer, permission, servers, data, how long, if it fails) above any
+// other details, in the same order everywhere. Optional; callers without it
+// render exactly as before.
+function buildConfirmationDetailRows(impact, details) {
+  const impactRows = impact && window.AnxIstuImpact?.buildImpactRows ? window.AnxIstuImpact.buildImpactRows(impact) : [];
+  return [...impactRows, ...(Array.isArray(details) ? details : [])];
+}
+
+function createSecurityConfirmation({ title, message, phrase = "", confirmLabel = "Confirm", note = "", checkboxLabel = "", checkboxChecked = false, details = [], impact = null, eyebrow = "Security Confirmation" } = {}) {
+  details = buildConfirmationDetailRows(impact, details);
   return new Promise((resolve) => {
     const overlay = document.createElement("div");
     overlay.className = "app-modal-backdrop";
@@ -39064,7 +39074,7 @@ function isAdvancedModeEnabled(settings = getCurrentSettings()) {
   return settings["interface.advancedMode"] === true;
 }
 
-async function confirmDestructiveAction({ title, message, confirmLabel = "Continue", phrase = "" } = {}) {
+async function confirmDestructiveAction({ title, message, confirmLabel = "Continue", phrase = "", impact = null, details = [] } = {}) {
   const settings = getCurrentSettings();
   if (settings["general.confirmDestructiveActions"] === false && !isGuidedModeEnabled(settings) && !phrase) {
     return true;
@@ -39074,6 +39084,8 @@ async function confirmDestructiveAction({ title, message, confirmLabel = "Contin
     message,
     phrase,
     confirmLabel,
+    impact,
+    details,
   }));
 }
 
@@ -47650,6 +47662,11 @@ function setActiveSettingsCategory(category = "general", highlightSelector = nul
   settingsCategorySections.forEach((section) => {
     section.hidden = section.dataset.settingsCategory !== activeSettingsCategory || !isSettingsSectionAuthorized(section);
   });
+  // 218-C: Agent versions and history are read only while Updates is open.
+  if (activeSettingsCategory === "updates" && typeof refreshUpdateHubDetails === "function") {
+    renderUpdateHub(updateUiState);
+    refreshUpdateHubDetails();
+  }
   if (highlightSelector) {
     requestAnimationFrame(() => {
       const target = document.querySelector(highlightSelector);
@@ -48610,6 +48627,191 @@ function renderUpdateSurfaces(state = updateUiState) {
   else if (state?.status === "downloading") setUpdateStatusMessage("Downloading update...");
   else if (state?.status === "downloaded") setUpdateStatusMessage("Update ready to install.");
   else if (state?.status === "error") setUpdateStatusMessage(verification.state === "refused" ? "Update not installed: the installer did not pass verification." : "Update failed.");
+  else if (state?.status === "cancelled") setUpdateStatusMessage("Download cancelled. Nothing was changed.");
+  renderUpdateHub(state);
+}
+
+// ---------------------------------------------------------------------------
+// 218-C/E: Settings › Updates answers, in plain words, whether there is an
+// update, what it changes, whether servers stop, whether data is kept, how
+// long it takes and what to do if it fails (src/shared/updateExperience.js).
+// App and Agent updates stay separate: the Agent update itself still runs
+// from Agent Control, one computer at a time, with its own checks.
+// ---------------------------------------------------------------------------
+
+let updateHubDetailsRequest = null;
+
+function getUpdateHubPlatform() {
+  return /Windows/i.test(navigator.userAgent || "") ? "win32" : "linux";
+}
+
+function renderUpdateHubList(list, items, emptyText) {
+  if (!list) return;
+  list.replaceChildren();
+  if (!items.length) {
+    list.append(createTextElement("li", emptyText, "platform-note"));
+    return;
+  }
+  items.forEach((item) => list.append(item));
+}
+
+function renderUpdateHub(state = updateUiState) {
+  const hub = document.querySelector("[data-update-hub]");
+  const model = window.AnxUpdateExperience;
+  if (!hub || !model) return;
+  const aboutBuild = Number.parseInt(document.querySelector('[data-about-field="build"]')?.textContent || "", 10);
+  const view = model.describeAppUpdate(state || {}, {
+    currentVersion: state?.latest?.currentReleaseVersion || document.querySelector('[data-about-field="version"]')?.textContent || "",
+    currentBuild: state?.latest?.currentBuild ?? (Number.isInteger(aboutBuild) ? aboutBuild : null),
+    channel: document.querySelector('[data-about-field="channel"]')?.textContent || "",
+    platform: getUpdateHubPlatform(),
+  });
+  hub.dataset.updateHubState = view.status;
+  const status = hub.querySelector("[data-update-hub-status]");
+  if (status) status.dataset.tone = view.tone;
+  const headline = hub.querySelector("[data-update-hub-headline]");
+  if (headline) headline.textContent = view.headline;
+  const detail = hub.querySelector("[data-update-hub-detail]");
+  if (detail) {
+    detail.textContent = view.detail;
+    detail.hidden = !view.detail;
+  }
+  const notice = hub.querySelector("[data-update-hub-notice]");
+  if (notice) {
+    notice.textContent = view.notice || "";
+    notice.hidden = !view.notice;
+  }
+
+  const progress = hub.querySelector("[data-update-hub-progress]");
+  if (progress) {
+    progress.hidden = !view.progress;
+    if (view.progress) {
+      const percent = view.progress.percent;
+      const bar = hub.querySelector("[data-update-hub-bar]");
+      const fill = hub.querySelector("[data-update-hub-fill]");
+      // Real progress only: with no known size the bar stays empty and the
+      // text says how much arrived, rather than animating a guess.
+      if (fill) fill.style.width = `${percent === null ? 0 : percent}%`;
+      if (bar) {
+        if (percent === null) bar.removeAttribute("aria-valuenow");
+        else bar.setAttribute("aria-valuenow", String(percent));
+      }
+      const received = formatUpdateBytes(view.progress.receivedBytes);
+      const total = view.progress.totalBytes ? formatUpdateBytes(view.progress.totalBytes) : "";
+      const progressText = hub.querySelector("[data-update-hub-progress-text]");
+      if (progressText) progressText.textContent = percent === null ? `${received} downloaded` : `${percent}% · ${received} of ${total}`;
+    }
+  }
+  document.querySelectorAll('[data-update-action="cancel"]').forEach((button) => {
+    button.hidden = !view.canCancel;
+    button.disabled = !view.canCancel;
+  });
+
+  const facts = hub.querySelector("[data-update-hub-facts]");
+  if (facts) {
+    facts.replaceChildren();
+    view.facts.forEach(([label, value]) => facts.append(createTextElement("dt", label), createTextElement("dd", value)));
+    facts.hidden = !view.facts.length;
+  }
+  const recovery = hub.querySelector("[data-update-hub-recovery]");
+  const steps = hub.querySelector("[data-update-hub-recovery-steps]");
+  if (recovery && steps) {
+    steps.replaceChildren(...(view.recovery || []).map((step) => createTextElement("li", step)));
+    recovery.hidden = !(view.recovery && view.recovery.length);
+  }
+  const technical = document.querySelector("[data-update-hub-technical-error]");
+  if (technical) {
+    technical.textContent = view.technical ? `Last error: ${view.technical}` : "";
+    technical.hidden = !view.technical;
+  }
+  const canManage = canUseSettingsCapability("canManageInternalUpdates");
+  hub.querySelectorAll('[data-update-action="download"]').forEach((button) => {
+    const offer = canManage && ["download", "retry"].includes(view.primary) && Boolean(state?.latest?.hasUpdate);
+    button.hidden = !offer;
+    button.disabled = !offer;
+    button.textContent = view.primary === "retry" ? "Download again" : "Download update";
+  });
+}
+
+function describeAgentOverviewError(error) {
+  const message = String(error?.message || "");
+  if (/unlock/i.test(message)) return "Unlock AnxHost to see each computer's Agent.";
+  if (/permission|owner|not allowed|forbidden/i.test(message)) return "Only the owner can see and update Agents.";
+  return "Agent versions couldn't be read right now. Try again from Agent Control.";
+}
+
+function buildUpdateHubAgentItem(row) {
+  const item = document.createElement("li");
+  item.className = "update-hub__item";
+  item.dataset.tone = row.tone;
+  const head = document.createElement("div");
+  head.className = "update-hub__item-head";
+  head.append(createTextElement("strong", row.name), createTextElement("span", row.label, "update-hub__badge"));
+  item.append(head, createTextElement("small", row.targetBuild && row.canUpdate ? `${row.build} → ${row.targetBuild}` : row.build));
+  if (row.blocker) item.append(createTextElement("p", row.blocker, "update-hub__blocker"));
+  if (row.canUpdate && row.interruption) item.append(createTextElement("small", row.interruption));
+  return item;
+}
+
+function buildUpdateHubHistoryItem(entry) {
+  const item = document.createElement("li");
+  item.className = "update-hub__item";
+  item.dataset.tone = entry.tone;
+  const head = document.createElement("div");
+  head.className = "update-hub__item-head";
+  head.append(createTextElement("strong", entry.title), createTextElement("small", entry.at ? formatDateTime(entry.at) : ""));
+  item.append(head);
+  if (entry.detail) item.append(createTextElement("small", entry.detail));
+  return item;
+}
+
+async function refreshUpdateHubDetails() {
+  if (updateHubDetailsRequest) return updateHubDetailsRequest;
+  const model = window.AnxUpdateExperience;
+  const hub = document.querySelector("[data-update-hub]");
+  if (!model || !hub) return null;
+  const api = getDesktopApiState().api || {};
+  updateHubDetailsRequest = (async () => {
+    const [overview, appHistory, agentUpdates] = await Promise.all([
+      typeof api.nodes?.agentUpdateOverview === "function" ? api.nodes.agentUpdateOverview().catch((error) => ({ error })) : null,
+      typeof api.updates?.history === "function" ? api.updates.history().catch(() => []) : [],
+      typeof api.nodes?.getAgentAutoUpdate === "function" ? api.nodes.getAgentAutoUpdate().catch(() => null) : null,
+    ]);
+    const summary = hub.querySelector("[data-update-hub-agents-summary]");
+    const agentList = hub.querySelector("[data-update-hub-agents]");
+    if (!overview) {
+      if (summary) summary.textContent = "Agent versions are not available in this build.";
+      renderUpdateHubList(agentList, [], "");
+    } else if (overview.error) {
+      if (summary) summary.textContent = describeAgentOverviewError(overview.error);
+      renderUpdateHubList(agentList, [], "");
+    } else {
+      const described = model.describeAgentSummary(overview);
+      if (summary) summary.textContent = described.headline;
+      renderUpdateHubList(agentList, described.rows.map(buildUpdateHubAgentItem), "No computers are connected yet.");
+    }
+    const history = model.mergeHistory(appHistory, agentUpdates?.history, 12);
+    renderUpdateHubList(hub.querySelector("[data-update-hub-history]"), history.map(buildUpdateHubHistoryItem), "No updates recorded yet.");
+  })().catch((error) => {
+    console.warn("[Updates] Update overview could not be refreshed.", error?.message || error);
+  }).finally(() => {
+    updateHubDetailsRequest = null;
+  });
+  return updateHubDetailsRequest;
+}
+
+function refreshUpdateHubIfVisible() {
+  if (activeSettingsCategory === "updates") refreshUpdateHubDetails();
+}
+
+async function cancelUpdateDownload() {
+  const api = getDesktopApiState().api;
+  if (typeof api?.updates?.cancelDownload !== "function") return;
+  try {
+    await api.updates.cancelDownload();
+  } catch {
+    showToast("The download could not be cancelled.", "error");
+  }
 }
 
 // Phase 9: what was verified about the downloaded update, in plain words. The
@@ -48724,6 +48926,22 @@ function renderUpdateModal(mode = getUpdateModeFromState()) {
     renderUpdateProgress(null);
   }
 
+  // 218-E: the dialog answers the same questions as Settings › Updates
+  // (servers, data, time, permission, failure) before anything is installed.
+  const modalFacts = document.querySelector("[data-update-modal-facts]");
+  if (modalFacts) {
+    const facts = ["available", "downloaded"].includes(mode) && window.AnxUpdateExperience
+      ? window.AnxUpdateExperience.updateFacts(update, { platform: getUpdateHubPlatform() }).filter(([label]) => label !== "What is updated")
+      : [];
+    modalFacts.replaceChildren();
+    facts.forEach(([label, value]) => modalFacts.append(createTextElement("dt", label), createTextElement("dd", value)));
+    modalFacts.hidden = !facts.length;
+  }
+  document.querySelectorAll('[data-update-modal] [data-update-action="cancel"]').forEach((button) => {
+    button.hidden = mode !== "downloading";
+    button.disabled = mode !== "downloading";
+  });
+
   setUpdateModalVisible(true);
 }
 
@@ -48782,6 +49000,7 @@ function handleUpdateStatus(payload = {}) {
     setUpdateStatusMessage("Update downloaded. Open it when you are ready.");
     renderUpdateSurfaces(updateUiState);
     renderUpdateModal("downloaded");
+    refreshUpdateHubIfVisible();
     return;
   }
 
@@ -48792,6 +49011,19 @@ function handleUpdateStatus(payload = {}) {
     setUpdateStatusMessage("Update download failed.");
     renderUpdateSurfaces(updateUiState);
     renderUpdateModal("error");
+    refreshUpdateHubIfVisible();
+    return;
+  }
+
+  // 218-F: a cancel is the user's choice, not a failure.
+  if (payload.type === "download-cancelled") {
+    updateDownloadInFlight = false;
+    finishOperation(activeUpdateOperationId, true, "Download cancelled. Nothing was changed.");
+    activeUpdateOperationId = null;
+    renderUpdateSurfaces(updateUiState);
+    if (updateModal && !updateModal.hidden) setUpdateModalVisible(false);
+    showToast("Download cancelled. Nothing was changed.");
+    refreshUpdateHubIfVisible();
     return;
   }
   if (["checking", "not-available", "unavailable", "error", "skipped", "install-error"].includes(payload.type)) {
@@ -48921,6 +49153,12 @@ async function downloadUpdate() {
       activeUpdateOperationId = null;
       renderUpdateSurfaces(updateUiState);
       renderUpdateModal("downloaded");
+    } else if (result?.cancelled) {
+      // The download-cancelled status event already updated the screen.
+      updateUiState = result.state || updateUiState;
+      if (activeUpdateOperationId) finishOperation(activeUpdateOperationId, true, "Download cancelled. Nothing was changed.");
+      activeUpdateOperationId = null;
+      renderUpdateSurfaces(updateUiState);
     } else if (!result?.downloading) {
       updateUiState = {
         ...(result?.state || updateUiState || {}),
@@ -50691,6 +50929,10 @@ document.querySelectorAll("[data-update-action]").forEach((button) => {
       }
     } else if (action === "install") {
       await installUpdate();
+    } else if (action === "download") {
+      await downloadUpdate();
+    } else if (action === "cancel") {
+      await cancelUpdateDownload();
     } else if (action === "skip") {
       await skipUpdateVersion();
     } else if (action === "release") {
@@ -50704,6 +50946,11 @@ document.querySelectorAll("[data-update-action]").forEach((button) => {
       }
     }
   });
+});
+
+document.querySelector("[data-update-hub-open-agents]")?.addEventListener("click", () => {
+  showPage("agent-control");
+  setActiveAgentControlSection("updates");
 });
 
 developmentBadge?.addEventListener("click", openDeveloperUpdateModal);

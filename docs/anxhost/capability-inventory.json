@@ -994,6 +994,14 @@
    "destination": "Shell › Title bar"
   },
   {
+   "id": "CAP-UPDATE-ACT-update-action-cancel",
+   "kind": "action",
+   "area": "region:update-modal",
+   "hook": "data-update-action=cancel",
+   "wave": "A1",
+   "destination": "Shell › Update dialog"
+  },
+  {
    "id": "CAP-UPDATE-ACT-update-action-dismiss",
    "kind": "action",
    "area": "region:update-modal",
@@ -10850,10 +10858,26 @@
    "destination": "Settings"
   },
   {
+   "id": "CAP-SET-ACT-update-action-cancel",
+   "kind": "action",
+   "area": "page:settings",
+   "hook": "data-update-action=cancel",
+   "wave": "A9",
+   "destination": "Settings"
+  },
+  {
    "id": "CAP-SET-ACT-update-action-check",
    "kind": "action",
    "area": "page:settings",
    "hook": "data-update-action=check",
+   "wave": "A9",
+   "destination": "Settings"
+  },
+  {
+   "id": "CAP-SET-ACT-update-action-download",
+   "kind": "action",
+   "area": "page:settings",
+   "hook": "data-update-action=download",
    "wave": "A9",
    "destination": "Settings"
   },
@@ -11118,6 +11142,22 @@
    "kind": "control",
    "area": "page:settings",
    "hook": "data-settings-reset-category=startup",
+   "wave": "A9",
+   "destination": "Settings"
+  },
+  {
+   "id": "CAP-SET-CTL-technical-details",
+   "kind": "control",
+   "area": "page:settings",
+   "hook": null,
+   "wave": "A9",
+   "destination": "Settings"
+  },
+  {
+   "id": "CAP-SET-CTL-update-hub-open-agents",
+   "kind": "control",
+   "area": "page:settings",
+   "hook": "data-update-hub-open-agents",
    "wave": "A9",
    "destination": "Settings"
   },
