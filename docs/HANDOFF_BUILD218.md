@@ -11,9 +11,9 @@ Contracts: `docs/anxhost/SHARED_SERVICES_CONTRACT.md`.
 | 218-B/D Contracts | **Complete** (documentation; no other repository changed). |
 | 218-F Update safety | **Complete; local checkpoint commit.** |
 | 218-C/E Unified update experience | **Complete; local checkpoint commit.** |
-| 218-A ISTU across workflows | Pending |
-| 218-G Build 217 leftovers | Pending |
-| 218-H Node 01 readiness | Pending |
+| 218-A ISTU across workflows | **Complete; local checkpoint commit.** |
+| 218-G Build 217 leftovers | **Local items complete; owner items reported.** |
+| 218-H Node 01 readiness | **Complete (fixtures only); local checkpoint commit.** |
 | 218-I Stabilization and RC preparation | Pending |
 
 ## Repository
@@ -108,3 +108,80 @@ Validation (2026-11-27):
 | `anxhost-design-tokens-smoke` | PASS |
 | Capability inventory: 1,580 rows (7 new, all ticked after their checks), 0 unmapped | PASS |
 | Found in review of the screenshots: This PC's Agent read "Unknown build" | Fixed: "Same build as this app" (A3) |
+
+## 218-A ISTU across workflows
+
+The shared confirmation (`createSecurityConfirmation` / `confirmDestructiveAction`)
+accepts an optional `impact`. It renders, in one fixed order, What happens,
+Computer, Permission, Servers, Your data, How long and If it fails
+(`src/shared/istuImpact.js`). Callers without it render as before. No
+confirmation was removed or weakened: "Confirm destructive actions", Guided
+Mode and typed phrases behave exactly as in Build 217 (`update-experience-smoke`
+I4 pins the rule).
+
+Applied where the facts are already stated by the code beside the dialog:
+
+| Workflow (brief) | Confirmation |
+| --- | --- |
+| Installing and pairing Agents, connecting computers | Allow another computer to reach this Agent; Remove this connected system (both entry points) |
+| Updates and recovery | Update the Agent on a computer (the computer, profile, services and fallback rows moved to the shared block; build rows kept); Update all Agents; Stop / Restart a remote Agent; local Agent stop, force restart, repair, update, uninstall startup, reset |
+| Creating and running game servers | Stop / Restart / Force Stop; Update server files (SteamCMD); Delete; Forget |
+| Backups and restoration | Restore this backup |
+| Docker | Kill / Remove container; Remove volume; Docker cleanup |
+| Network access | Share a server (Tailscale or internet) |
+| Phone Access | Remove a phone; Remove all phones; Turn off |
+| App updates | The update dialog and Settings › Updates (218-C/E) |
+
+Kept on purpose: onboarding step titles ("Local Owner", "Prepare Node") are
+used the same way on the Security page and the public website; each step
+already has a plain description. Renaming them in one place would make the app
+disagree with itself.
+
+Tests ported for an approved requirement change (the shared labels): the
+Agent update dialog's "Services" row is now "Servers", and the computer,
+permission and failure rows come from the impact block.
+`agent-update-ux-smoke` U4 and `build215-ui-qa` F1 assert the new labels; U4
+also now checks the permission and failure rows.
+
+## 218-G Build 217 leftovers
+
+| Item | Result |
+| --- | --- |
+| Template author shown as "AnxOS" | **Fixed (display only).** Cards, lists and the command palette show "AnxHost" for the exact legacy author; the catalog keeps "AnxOS" in all 50 templates; search matches both names. `template-author-display-smoke` (3), `marketplace-search-smoke` S6. |
+| Existing startup-sound preferences | **Unchanged, by design.** Saved choices are never rewritten (217-H). The owner's install still has the sound on because its settings file says so; Settings › Startup turns it off. No silent change. |
+| New-domain sign-in, activation and password recovery | **Needs the owner** (their account). Not done. |
+| Supabase Site URL and redirect list (emails fall back to pages.dev) | **Needs the owner's approval** (production auth policy). Not changed; Build 217 approvals do not carry forward. |
+
+## 218-H Node 01 readiness
+
+- Add Computer gains a "Before you start" list: same network or tailnet,
+  the code works once and expires after 10 minutes (`PAIRING_CODE_TTL_MS`), pairing
+  doesn't start, stop or change any server, and if it fails this PC doesn't
+  save the computer (verified in `pairNodeFromCode`: the record and key are
+  written only after the Agent answers with its identity).
+- `node01-readiness-smoke` (new, hermetic): two real Agent processes in a temp
+  folder stand in for Node 00 and Node 01. R1 add by code only; R2 add a second
+  later, the first untouched (record, key, identity); R3 a used or malformed
+  code is refused and saves nothing; R4 the update overview lists both with a
+  plain reason; R5 "Update all" never runs two computers at once and stops at
+  the first failure (not covered by any earlier test); R6 re-pairing keeps the
+  id and name. PASS 6/6. The earlier `multi-node-fleet-smoke` (isolation, outage,
+  offline removal, rejoin) still passes.
+- **For the real Node 01:** if it runs Windows, its Agent updates by installing
+  AnxHost on it (desktop-pushed Agent updates are for Linux computers, R4 shows
+  this as "Updated another way"). If it runs Debian or Ubuntu, install the
+  Agent package; updates from this app then need a key-based SSH profile and,
+  for a package install, sudo without a password.
+- No real machine was contacted, provisioned, changed or updated.
+
+Validation for 218-A/G/H (2026-11-27): `update-hub-ui-qa` 10/10 (UH10: impact
+rows in the shared order, Escape still cancels; the dialog is opaque once its
+open animation ends), `agent-update-ux-smoke` 10, `marketplace-search-smoke` 6,
+`template-author-display-smoke` 3, `node01-readiness-smoke` 6/6,
+`multi-node-fleet-smoke`, `frozen-identifiers`, `anxhost-brand-allowlist`,
+`onboarding`, `onboarding-fresh-install`, `node-connection-workflow`,
+`independent-agent-architecture`, `node-token-workflow`, `mobile-gateway`,
+`agent-update-manager`, `permission-matrix`, `dependency-preparation`,
+`anxhost-design-tokens`: PASS. Capability inventory 1,580 rows, 0 unmapped.
+`build215-ui-qa` was edited (one assertion's label) but not run: it needs Docker
+Desktop and the disposable `anx215-a` node.

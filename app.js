@@ -5660,17 +5660,48 @@ async function confirmRemoteAgentUpdate(support = {}, fallbackName = "this node"
     eyebrow: "Agent update",
     title: `Update the Agent on ${nodeName}?`,
     message: describeRemoteAgentUpdateMethod(support),
+    // 218-A: the shared "what happens" rows, then the build details.
+    impact: {
+      what: `Updates the Agent on ${nodeName} to this app's build, then checks that it came back healthy.`,
+      computer: host && host !== nodeName ? `${nodeName} (${host})` : nodeName,
+      permission: `Signs in with the SSH key profile ${support.profile?.displayName || support.profile?.id || "assigned to this computer"}.${method === "package" ? " A package install needs sudo without a password; otherwise AnxHost shows you the command to run." : ""}`,
+      servers: restartNote,
+      data: "Kept. The Agent's identity, pairing and server files stay as they are.",
+      ifFails: method === "package" ? "The previous verified package is reinstalled and checked." : "The previous runtime is restored and checked.",
+    },
     details: [
-      ["Computer", host && host !== nodeName ? `${nodeName} (${host})` : nodeName],
-      ["SSH profile", support.profile?.displayName || support.profile?.id || null],
       ["Current build", entry?.installedBuild || "Not reported"],
       ["New build", entry?.targetBuild || desktopBuild || "This app's build"],
       ["Method", method === "package" ? "Verified release package (apt)" : method === "runtime" ? "This app's Agent runtime" : "Chosen when the update starts"],
-      ["Services", restartNote],
-      ["If it fails", method === "package" ? "The previous verified package is reinstalled and checked." : "The previous runtime is restored and checked."],
     ],
     confirmLabel: "Update Agent",
   });
+}
+
+// 218-A (ISTU): what each Agent Control action does, in the shared order.
+// Facts restate the action's own confirmation text; nothing new is promised.
+function describeAgentControlImpact(action, isLocal) {
+  const thisPc = "This PC";
+  const local = {
+    stop: { computer: thisPc, what: "Stops this PC's Local Agent.", servers: "Servers the Local Agent runs stop. AnxHost reconnects when the Agent starts again." },
+    forceRestart: { computer: thisPc, what: "Ends the Agent process immediately and starts it again.", servers: "Servers it runs may stop without saving." },
+    repairAgent: { computer: thisPc, what: "Reinstalls the Agent's background registration and restarts it.", servers: "Servers the Local Agent runs stop while it restarts.", data: "Kept." },
+    stopOldLocalAgentAndRepair: { computer: thisPc, what: "Stops only a verified old AnxHost Local Agent, recreates local credentials and repairs Windows startup.", data: "Kept. Only the old process and its startup registration change." },
+    updateAgent: { computer: thisPc, what: "Updates this PC's Local Agent to the runtime bundled with this app.", servers: "Servers the Local Agent runs stop while it restarts.", data: "Kept. The Agent's configuration is backed up first." },
+    uninstallService: { computer: thisPc, what: "Removes the Agent's automatic start.", data: "Kept. Only the startup registration is removed." },
+    resetConfig: { computer: thisPc, what: "Restores the Agent's default settings.", data: "Your current settings are backed up first." },
+  };
+  if (action === "updateAllAgents") {
+    return {
+      what: "Updates each connected Linux computer's Agent to this app's build over SSH, one computer at a time, never all at once.",
+      computer: "Each connected Linux computer with an SSH key profile",
+      permission: "Uses each computer's SSH key profile. A package install needs sudo without a password; computers that need a password are listed for you to finish.",
+      servers: "A computer with servers running under its Agent is skipped. Docker containers and separate system services keep running.",
+      data: "Kept on every computer.",
+      ifFails: "A failed update rolls back on that computer, and the run stops before the next one.",
+    };
+  }
+  return isLocal ? local[action] || null : null;
 }
 
 function getRemoteAgentUpdateBlockMessage(support = {}) {
@@ -7486,12 +7517,20 @@ async function runAgentControlAction(action) {
     message: action === "stop"
       ? "Instances the Agent runs on that node stop, and AnxHost cannot reach the node until its Agent is started again (Start needs the node's SSH key profile). Services managed by systemd keep running."
       : "Instances the Agent runs on that node stop while it restarts. Services managed by systemd keep running.",
+    impact: {
+      computer: remoteNodeName,
+      servers: "Servers the Agent runs on that computer stop. Docker containers and services with their own system unit keep running.",
+      data: "Kept. Nothing is deleted.",
+      ifFails: action === "stop"
+        ? "AnxHost can't reach the computer until its Agent is started again. Start needs the computer's SSH key profile."
+        : "If the Agent doesn't come back, start it from here or on the computer itself.",
+    },
     confirmLabel: action === "stop" ? "Stop Agent" : "Restart Agent",
   }))) return;
   const destructive = { stop: ["Stop local Agent?", "Active Agent operations will disconnect."], forceRestart: ["Force restart local Agent?", "The Agent process will be terminated immediately."], repairAgent: ["Repair local Agent?", "Background registration will be reinstalled and the Agent restarted."], stopOldLocalAgentAndRepair: ["Stop Old Local Agent and Repair?", "AnxHost will stop only a verified old AnxHost Local Agent process, recreate local credentials, and repair Windows startup registration."], updateAllAgents: ["Update all Agents?", "AnxHost updates each connected Linux computer's Agent to this Desktop's build over SSH, one at a time. Package installs use the verified release package and roll back if the new Agent doesn't come up. A computer with servers running under its Agent is skipped; Docker containers and separate system services keep running."], updateAgent: remoteUpdateSupport.supported ? ["Update the Agent on this node?", "AnxHost updates the node's Agent to this Desktop's build over SSH: from the verified release package when the Agent is installed as a package, otherwise from the bundled runtime. It backs up, restarts and verifies the Agent, and rolls back if it doesn't come up. Servers running under the Agent stop during the restart; a package install is refused while any run."] : ["Update Local Agent?", "AnxHost will back up Agent configuration, stop the Local Agent, repair the bundled runtime registration, restart it, and verify health."], uninstallService: ["Uninstall Agent background service?", "Automatic startup will be removed."], resetConfig: ["Reset Agent configuration?", "Current settings will be backed up before defaults are restored."] }[action];
   if (action === "updateAgent" && remoteUpdateSupport.supported) {
     if (!(await confirmRemoteAgentUpdate(remoteUpdateSupport, remoteNodeName))) return;
-  } else if (destructive && !remoteLifecycleAction && !(await createSecurityConfirmation({ title: destructive[0], message: destructive[1], confirmLabel: "Continue" }))) return;
+  } else if (destructive && !remoteLifecycleAction && !(await createSecurityConfirmation({ title: destructive[0], message: destructive[1], impact: describeAgentControlImpact(action, isLocalActionTarget), confirmLabel: "Continue" }))) return;
   if (action === "startPairingSession" && getAgentPairingTargetPayload().local === true && agentPairingNetworkOptIn?.checked === true) {
     // When the Agent is already reachable, the service writes no opt-in marker
     // and the bind is not touched: the confirmation must not promise a restore
@@ -7502,6 +7541,11 @@ async function runAgentControlAction(action) {
       message: alreadyReachable
         ? "This Agent already accepts network connections, so its listening setting will not change. Turning this network option off later will not change that setting either; the option only controls whether new pairing codes advertise your network address. While the Agent is reachable and not yet paired, anyone who can reach it could claim it. Pair promptly and prefer a private network or tailnet."
         : "This computer's Local Agent will listen on all network interfaces until you turn the network option off and generate a new code. Turning the option off restores this-computer-only listening when you generate the next code, so this code stays reachable until then. While the Agent is reachable and not yet paired, anyone who can reach it could claim it. Pair promptly and prefer a private network or tailnet.",
+      impact: {
+        what: "Lets another computer on your network reach this PC's Agent so it can pair with the code.",
+        computer: "This PC",
+        data: "Nothing is shared until a computer pairs with the code.",
+      },
       confirmLabel: "Allow Network Access",
     });
     if (!confirmed) return;
@@ -11406,6 +11450,10 @@ async function createAccessServiceForInstance(instance = findInstance(), preferr
       providerName: provider?.name || suggestion.providerName || getInstanceAccessProviderLabel(suggestion.providerId),
       privateNetwork: suggestion.accessType === "private-tailnet",
     }),
+    impact: {
+      computer: getInstanceNodeLabel(instance),
+      servers: "Only this server's game port is shared. AnxHost never shares management ports.",
+    },
     confirmLabel: "Share",
   });
   if (!approved) return null;
@@ -19009,7 +19057,7 @@ function renderMarketplacePackageDetails(template = null) {
   const title = document.createElement("div");
   title.append(
     createTextElement("h3", template.displayName || "Marketplace package"),
-    createTextElement("span", `${template.author || "Unknown author"} · ${formatMarketplaceProviderLabel(template)}`),
+    createTextElement("span", `${formatTemplateAuthor(template.author, "Unknown author")} · ${formatMarketplaceProviderLabel(template)}`),
   );
   heading.append(icon, title);
   const facts = document.createElement("dl");
@@ -19322,6 +19370,7 @@ function marketplaceTemplateMatchesQuery(template, query) {
     template.name,
     template.description,
     template.author,
+    formatTemplateAuthor(template.author, ""),
     template.version,
     template.category,
     template.id,
@@ -19423,8 +19472,8 @@ function renderMarketplaceTemplates() {
     meta.className = "marketplace-card__meta";
     const downloads = template.category === "Modpacks" ? ` · ${formatProviderDownloads(template.downloads)} downloads` : "";
     meta.textContent = isProviderMarketplaceTemplate(template)
-      ? `${template.author || "Unknown"} · ${formatMarketplaceProviderLabel(template)}${downloads}`
-      : `${template.author || "Unknown"} · Template v${template.version || "0.0.0"} · ${template.category || "Uncategorized"}`;
+      ? `${formatTemplateAuthor(template.author)} · ${formatMarketplaceProviderLabel(template)}${downloads}`
+      : `${formatTemplateAuthor(template.author)} · Template v${template.version || "0.0.0"} · ${template.category || "Uncategorized"}`;
     if (templateState.instances?.length) {
       const instanceLabel = getMarketplaceInstalledInstanceLabel(templateState.instances[0]);
       if (instanceLabel) {
@@ -19669,6 +19718,16 @@ function isProviderMarketplaceTemplate(template) {
   return ["modrinth", "curseforge"].includes(getMarketplaceProvider(template)) &&
     Boolean(template?.providerProjectId || template?.projectId) &&
     !["steamcmd-native", "archive-download", "direct-download", "java-runtime", "docker-image"].includes(String(template?.installerType || "").toLowerCase());
+}
+
+// 218-G: AnxLabs' own catalog templates name the product's former name as
+// their author. The catalog data and frozen identifiers keep "AnxOS"; cards
+// show the current product name. Other authors are shown as written.
+const LEGACY_TEMPLATE_AUTHOR = "AnxOS";
+function formatTemplateAuthor(author, fallback = "Unknown") {
+  const text = String(author || "").trim();
+  if (!text) return fallback;
+  return text === LEGACY_TEMPLATE_AUTHOR ? "AnxHost" : text;
 }
 
 function formatMarketplaceProviderLabel(template) {
@@ -23576,6 +23635,12 @@ async function restoreSelectedBackup(backupOverride = null) {
   if (!(await confirmDestructiveAction({
     title: "Restore this backup?",
     message: previewMessage || `${selected.name || selected.id} will replace the current instance data. Files created or changed since this backup was taken are overwritten. The instance may be stopped first, and AnxHost will create a safety snapshot before replacing files.`,
+    impact: {
+      computer: getInstanceNodeLabel({ nodeId: requestContext.nodeId }),
+      servers: "The server is stopped first if it is running. Other servers keep running.",
+      data: "Files changed since this backup are replaced. A safety snapshot is taken first.",
+      ifFails: "Nothing is replaced if the server can't be stopped safely. A restore that fails part-way is rolled back to the safety snapshot.",
+    },
     confirmLabel: "Restore Backup",
   }))) {
     return;
@@ -26025,6 +26090,13 @@ async function runInstanceAction(actionName, options = {}) {
       const choice = await createSecurityConfirmation({
         title: "Update server files?",
         message: `${label} must remain stopped while SteamCMD validates and updates its files. Saves, configuration, backups, and mods are preserved.`,
+        impact: {
+          what: "Downloads and checks the server's game files with SteamCMD.",
+          computer: getInstanceNodeLabel(selectedInstance),
+          servers: `${label} stays stopped until the update finishes. Other servers keep running.`,
+          data: "Kept. Saves, configuration, backups and mods are preserved.",
+          ifFails: "With the backup option on, Roll Back Update puts the previous files back.",
+        },
         confirmLabel: "Update Server Files",
         checkboxLabel: "Back up the server first so this update can be rolled back (uses disk space)",
         checkboxChecked: true,
@@ -26042,6 +26114,10 @@ async function runInstanceAction(actionName, options = {}) {
     if (!(await confirmDestructiveAction({
       title: "Delete this server?",
       message: `Delete removes ${label} from AnxHost and permanently deletes all of its instance data from disk, including saves and configuration. This cannot be undone. Backups created through the Backups page are kept in the backup root. To keep the instance data on disk, use Forget instead.${accessWarning}`,
+      impact: {
+        computer: getInstanceNodeLabel(selectedInstance),
+        data: "Deleted for good, including saves and configuration. Backups on the Backups page are kept. Use Forget to keep the files.",
+      },
       confirmLabel: "Delete (removes all instance data)",
     }))) {
       showToast("Delete canceled.");
@@ -26051,6 +26127,10 @@ async function runInstanceAction(actionName, options = {}) {
     if (!(await confirmDestructiveAction({
       title: "Forget this server?",
       message: `Forget removes ${label} from AnxHost Control Center, but keeps all of its data on disk. The instance folder is not deleted. Use Delete instead to remove the data as well.`,
+      impact: {
+        computer: getInstanceNodeLabel(selectedInstance),
+        data: "Kept on disk. Only AnxHost's record of the server is removed.",
+      },
       confirmLabel: "Forget (keeps data on disk)",
     }))) {
       showToast("Forget canceled.");
@@ -26059,6 +26139,13 @@ async function runInstanceAction(actionName, options = {}) {
   } else if (["stop", "restart", "forceKill"].includes(actionName) && !(options.confirmed === true && actionName !== "forceKill") && !(await confirmDestructiveAction({
     title: `${actionName[0].toUpperCase()}${actionName.slice(1)} this server?`,
     message: `${label} may disconnect active players or services while this action runs.`,
+    impact: {
+      computer: getInstanceNodeLabel(selectedInstance),
+      servers: `Players on ${label} are disconnected${actionName === "restart" ? " until it is back" : ""}. Other servers keep running.`,
+      data: actionName === "forceKill"
+        ? "The server is ended at once, without saving. Anything not yet saved is lost."
+        : "The server is asked to save and stop first.",
+    },
     confirmLabel: actionName === "forceKill" ? "Force Stop" : `${actionName[0].toUpperCase()}${actionName.slice(1)} Server`,
   }))) {
     return;
@@ -29537,7 +29624,7 @@ function getGlobalSearchProviders() {
           .map((template) => createGlobalSearchResult(this, {
             id: template.id,
             label: template.displayName || template.name || template.id,
-            description: [template.category, template.author || template.maintainer, template.disabled || template.comingSoon ? "Unavailable" : "Installable"].filter(Boolean).join(" · "),
+            description: [template.category, template.author ? formatTemplateAuthor(template.author) : template.maintainer, template.disabled || template.comingSoon ? "Unavailable" : "Installable"].filter(Boolean).join(" · "),
             disabled: Boolean(template.disabled || template.comingSoon),
             disabledReason: template.comingSoonMessage || "This Marketplace template is not ready yet.",
             action: () => {
@@ -33026,7 +33113,16 @@ async function removeDockerImage(ref) {
 }
 
 async function removeDockerVolume(name) {
-  if (!(await createSecurityConfirmation({ title: "Remove Docker volume?", message: `${name} may contain application or game-server data. This cannot be undone.`, phrase: name, confirmLabel: "Remove Volume" }))) return;
+  if (!(await createSecurityConfirmation({
+    title: "Remove Docker volume?",
+    message: `${name} may contain application or game-server data. This cannot be undone.`,
+    impact: {
+      computer: getInstanceNodeLabel(getDockerNodePayload()),
+      data: "Deleted for good, including any game or app data stored in it.",
+    },
+    phrase: name,
+    confirmLabel: "Remove Volume",
+  }))) return;
   await runDockerOperationRecord("Remove Docker volume", name, () => getDockerApi().removeVolume(name, getDockerNodePayload()));
   await refreshDockerResources("volumes");
 }
@@ -33200,6 +33296,11 @@ async function runDockerCleanupAction(kind) {
   const confirmed = await createSecurityConfirmation({
     title: "Run Docker cleanup?",
     message: volumeRisk ? "Unused Docker volumes may contain persistent application or game-server data. This cannot be undone." : "Docker will delete matching unused resources after this confirmation.",
+    impact: {
+      computer: getInstanceNodeLabel(getDockerNodePayload()),
+      servers: "Running containers, and the images, volumes and networks they use, are not touched.",
+      data: volumeRisk ? "Unused volumes are deleted for good, with any data in them." : "Only unused items are deleted.",
+    },
     confirmLabel: "Run Cleanup",
   });
   if (!confirmed) return;
@@ -33545,6 +33646,13 @@ async function handleDockerAction(actionName) {
     const confirmed = await createSecurityConfirmation({
       title: `${definition.confirmLabel} ${containerLabel}?`,
       message: actionName === "remove" ? "This removes the container. Attached named volumes are not deleted by this action." : "This forcefully terminates the selected container process.",
+      impact: {
+        computer: getInstanceNodeLabel({ nodeId: requestContext.nodeId }),
+        servers: `Only ${containerLabel} is affected. Other containers and servers keep running.`,
+        data: actionName === "remove"
+          ? "Named volumes are kept. Anything stored only inside the container is deleted with it."
+          : "The container is ended without a clean shutdown. Anything it had not written to disk is lost.",
+      },
       confirmLabel: definition.confirmLabel,
     });
     if (!confirmed) {
@@ -45508,6 +45616,12 @@ async function deleteSelectedNode() {
   if (!(await confirmDestructiveAction({
     title: "Remove this connected system?",
     message: `${node?.displayName || nodeId} will be removed from AnxHost. This does not uninstall the Agent from that system.`,
+    impact: {
+      what: "AnxHost forgets this computer. You can connect it again later by pairing.",
+      computer: node?.displayName || nodeId,
+      servers: "Servers on that computer keep running. Its Agent is not uninstalled.",
+      data: "Kept on that computer.",
+    },
     confirmLabel: "Remove System",
   }))) {
     return;
@@ -45591,6 +45705,12 @@ async function deleteNodeById(nodeId) {
   if (!(await confirmDestructiveAction({
     title: "Remove this connected system?",
     message: `${node.displayName || node.id} will be removed from AnxHost. This does not uninstall the Agent from that system.`,
+    impact: {
+      what: "AnxHost forgets this computer. You can connect it again later by pairing.",
+      computer: node.displayName || node.id,
+      servers: "Servers on that computer keep running. Its Agent is not uninstalled.",
+      data: "Kept on that computer.",
+    },
     confirmLabel: "Remove System",
   }))) {
     return;

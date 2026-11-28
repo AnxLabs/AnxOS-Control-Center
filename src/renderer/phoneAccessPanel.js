@@ -133,7 +133,7 @@
         el("small", "", `Paired ${when(device.createdAt)} · last used ${when(device.lastSeenAt)}${device.lastAddress ? ` from ${device.lastAddress}` : ""} · access ends ${when(device.expiresAt)} unless used`),
       );
       row.append(info, button("Remove", async () => {
-        if (!(await confirmDestructiveAction({ title: `Remove ${device.name}?`, message: `${device.name} loses access to AnxHost immediately. You can pair it again later.`, confirmLabel: "Remove phone" }))) return;
+        if (!(await confirmDestructiveAction({ title: `Remove ${device.name}?`, message: `${device.name} loses access to AnxHost immediately. You can pair it again later.`, impact: { computer: "This PC (Phone Access runs here)", servers: "Servers keep running.", data: "Nothing is deleted on the phone or on this PC." }, confirmLabel: "Remove phone" }))) return;
         await run("Remove phone", () => api().revokeDevice(device.id), `${device.name} no longer has access.`);
       }, { danger: true }));
       list.append(row);
@@ -141,7 +141,7 @@
     container.append(list);
     if (devices.length > 1) {
       container.append(button("Remove all phones", async () => {
-        if (!(await confirmDestructiveAction({ title: "Remove all phones?", message: "Every paired phone loses access immediately.", confirmLabel: "Remove all" }))) return;
+        if (!(await confirmDestructiveAction({ title: "Remove all phones?", message: "Every paired phone loses access immediately.", impact: { computer: "This PC (Phone Access runs here)", servers: "Servers keep running.", data: "Nothing is deleted. Each phone can be paired again." }, confirmLabel: "Remove all" }))) return;
         await run("Remove all phones", () => api().revokeAll(), "All phones were removed.");
       }, { danger: true }));
     }
@@ -164,7 +164,7 @@
     const pill = el("span", `status-pill ${latest.running ? "status-pill--ok" : "status-pill--planned"}`, latest.running ? "On" : latest.enabled ? "Not running" : "Off");
     state.append(pill, latest.running
       ? button("Turn off", async () => {
-        if (!(await confirmDestructiveAction({ title: "Turn off Phone access?", message: "Paired phones stay paired but can't reach AnxHost until you turn it back on.", confirmLabel: "Turn off" }))) return;
+        if (!(await confirmDestructiveAction({ title: "Turn off Phone access?", message: "Paired phones stay paired but can't reach AnxHost until you turn it back on.", impact: { computer: "This PC (Phone Access runs here)", servers: "Servers keep running.", data: "Paired phones stay paired." }, confirmLabel: "Turn off" }))) return;
         await run("Turn off Phone access", () => api().disable(), "Phone access is off.");
       })
       : button("Turn on", () => run("Turn on Phone access", () => api().enable(), (result) => (result.running ? "Phone access is on." : result.error || "Phone access could not start.")), { primary: true }));

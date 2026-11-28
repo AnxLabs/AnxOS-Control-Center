@@ -297,12 +297,18 @@ const HISTORY_AFTER = [{ id: "h1", at: "2026-11-19T09:01:31.000Z", trigger: "man
     assert.strictEqual(confirmed, true);
     assert.strictEqual(captured.title, "Update the Agent on VPS?");
     assert.strictEqual(captured.confirmLabel, "Update Agent");
-    const rows = Object.fromEntries(captured.details);
+    // 218-A: the computer, permission, servers and failure rows moved to the
+    // shared ISTU impact block (same facts, standard labels: "Servers" was
+    // "Services"); the build rows stay in details.
+    const { buildImpactRows } = require("../src/shared/istuImpact");
+    const rows = Object.fromEntries([...buildImpactRows(captured.impact), ...captured.details]);
     assert.strictEqual(rows.Computer, "VPS (vps-7360e3ad)");
     assert.strictEqual(rows["Current build"], "2.0-build213");
     assert.strictEqual(rows["New build"], "2.0-build214");
     assert(/release package/.test(rows.Method));
-    assert(/Docker containers/.test(rows.Services) && /needrestart/.test(rows.Services));
+    assert(/Docker containers/.test(rows.Servers) && /needrestart/.test(rows.Servers));
+    assert(/Anx-OVH/.test(rows.Permission) && /sudo without a password/.test(rows.Permission));
+    assert(/previous verified package is reinstalled/.test(rows["If it fails"]));
     console.log("  ok U4 Update confirmation names the computer, builds and effects");
   }
 

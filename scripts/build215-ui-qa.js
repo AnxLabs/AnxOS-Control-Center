@@ -309,7 +309,8 @@ async function main() {
       assert.strictEqual(dialog.rows["Current build"], FROM);
       assert.strictEqual(dialog.rows["New build"], TARGET);
       assert(/release package/i.test(dialog.rows.Method));
-      assert(/Docker containers/.test(dialog.rows.Services));
+      // 218-A: shared ISTU label ("Servers", was "Services").
+      assert(/Docker containers/.test(dialog.rows.Servers));
       assert.strictEqual(dialog.confirm, "Update Agent");
       return `${dialog.title} ${FROM} -> ${TARGET}`;
     });

@@ -222,6 +222,31 @@ async function main() {
       }, null, "Agent Control > Updates", 10000);
     });
 
+    await step("UH10", "a confirmation with ISTU impact lists its rows in the shared order, and Escape still cancels", async () => {
+      const pending = page.evaluate(() => createSecurityConfirmation({
+        title: "Restart the Agent on Node 01?",
+        message: "Fixture.",
+        impact: { ifFails: "Start it again.", computer: "Node 01", servers: "Servers it runs stop.", what: "Restarts the Agent." },
+        details: [["Method", "SSH"]],
+        confirmLabel: "Restart Agent",
+      }));
+      // The confirmation is the newest overlay appended to <body>.
+      const newest = () => [...document.querySelectorAll("body > .app-modal-backdrop")].pop();
+      await waitFor(page, `(${newest})()?.querySelector("[data-confirm-ok]")`, null, "confirmation", 10000);
+      let labels = [];
+      try {
+        labels = await page.evaluate(`[...(${newest})().querySelectorAll(".app-modal__details dt")].map((node) => node.textContent)`);
+        await page.waitForTimeout(500);
+        const opacity = await page.evaluate(`(() => { const modal = (${newest})().querySelector(".app-modal"); return [getComputedStyle((${newest})()).opacity, getComputedStyle(modal).opacity, getComputedStyle(modal).backgroundColor].join(" / "); })()`);
+        console.log(`INFO confirmation backdrop/dialog opacity and background: ${opacity}`);
+        await page.screenshot({ path: path.join(shotsDir, "uh10-impact-confirmation.png") });
+      } finally {
+        await page.keyboard.press("Escape");
+      }
+      assert.strictEqual(await pending, null, "Escape cancels: nothing is confirmed");
+      assert.deepStrictEqual(labels, ["What happens", "Computer", "Servers", "If it fails", "Method"]);
+    });
+
     assert.deepStrictEqual(errors, [], `page errors: ${errors.join(" | ")}`);
   } finally {
     await app.close().catch(() => {});

@@ -120,3 +120,20 @@
 :root[data-shell="ahx"] .agent-section-grid strong {
   color: var(--ahx-text-primary);
 }
+
+/* ---------------------------------------------------------------- Add Computer: before you start (Build 218-H) */
+:root[data-shell="ahx"] .node-modal-checklist {
+  display: grid;
+  gap: var(--ahx-space-1);
+  margin: var(--ahx-space-2) 0 0;
+  padding: var(--ahx-space-3) var(--ahx-space-4);
+  border: var(--ahx-border-width) solid var(--ahx-border-subtle);
+  border-radius: var(--ahx-radius-md);
+  background: var(--ahx-surface-1);
+  color: var(--ahx-text-secondary);
+  list-style: none;
+}
+
+:root[data-shell="ahx"] .node-modal-checklist strong {
+  color: var(--ahx-text-primary);
+}

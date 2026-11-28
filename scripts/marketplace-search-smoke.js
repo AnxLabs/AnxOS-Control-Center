@@ -31,7 +31,8 @@ function extractFunction(name) {
 }
 
 const sandbox = {};
-vm.runInNewContext(`${extractFunction("marketplaceTemplateMatchesQuery")}\nthis.matches = marketplaceTemplateMatchesQuery;`, sandbox);
+// 218-G: search also matches the author name a card shows (formatTemplateAuthor).
+vm.runInNewContext(`const LEGACY_TEMPLATE_AUTHOR = "AnxOS";\n${extractFunction("formatTemplateAuthor")}\n${extractFunction("marketplaceTemplateMatchesQuery")}\nthis.matches = marketplaceTemplateMatchesQuery;`, sandbox);
 const paper = { displayName: "Minecraft Paper", description: "High-performance Paper server for plugins and survival.", author: "AnxHost", category: "Minecraft", id: "minecraft-paper", tags: ["java", "plugins"] };
 const valheim = { displayName: "Valheim", description: "Viking survival dedicated server via SteamCMD.", author: "AnxHost", category: "Game Servers", id: "valheim", tags: ["steamcmd"] };
 const results = [];
@@ -63,6 +64,11 @@ check("S5 the catalog filter uses the shared rule and keeps the category chips",
   assert.ok(body.includes("marketplaceTemplateMatchesQuery(template, query)"), "uses the shared rule");
   assert.ok(body.includes('marketplaceActiveCategory === "Favorites"') && body.includes("isMarketplaceFavorite(template)"), "Favorites chip unchanged");
   assert.ok(!body.includes("haystack.includes(query)"), "no whole-query substring match left");
+});
+check("S6 a template by the former author is found by the name its card shows, and by the stored one", () => {
+  const legacy = { ...paper, author: "AnxOS" };
+  assert.strictEqual(sandbox.matches(legacy, "anxhost paper"), true);
+  assert.strictEqual(sandbox.matches(legacy, "anxos paper"), true);
 });
 
 for (const line of results) console.log(line);
