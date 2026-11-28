@@ -14,7 +14,7 @@ Contracts: `docs/anxhost/SHARED_SERVICES_CONTRACT.md`.
 | 218-A ISTU across workflows | **Complete; local checkpoint commit.** |
 | 218-G Build 217 leftovers | **Local items complete; owner items reported.** |
 | 218-H Node 01 readiness | **Complete (fixtures only); local checkpoint commit.** |
-| 218-I Stabilization and RC preparation | Pending |
+| 218-I Stabilization and RC preparation | **Complete locally; stopped at the signed RC approval gate.** rc:validate 443/448 (3 fixed, 2 environmental with evidence); release tier 158/158. |
 
 ## Repository
 
@@ -241,3 +241,52 @@ Fixes committed as `dba19f94`. After them: `docker`, `ui:network-page`,
 `backup-file-fixes`, `update-experience`, `template-author-display`,
 `agent-update-ux`, `update-hub-ui-qa` (10/10) and the capability inventory
 (1,580, 0 unmapped) PASS.
+
+**Release tier** (`release-validation.js --tier=release`, all 158 checks,
+run fresh on `563f9795` with a temporary keep-going copy of the runner that
+was removed afterwards; nothing reused): **158 of 158 passed** (about 22
+minutes), including every real-app suite: `update-hub-ui-qa` 10/10,
+`anxhost-theme-ui-qa`, `acceptance-fixes-ui-qa`, `phase9-ui-qa`,
+`window-close-ui-qa`, `servers-list-polling-ui-qa`, the Setup layout suite and
+the rest. Tree clean at start and end. A first attempt stopped at its first
+check because I appended to this handoff during the run (dirty-tree guard);
+it was rerun without touching files.
+
+**Not run:** `build214-ui-qa` and `build215-ui-qa` (not in the release tier;
+they need Docker Desktop and the disposable `anx215-a` node, and starting
+Docker Desktop also starts the owner's own containers). One `build215-ui-qa`
+assertion was ported to the new "Servers" label (218-A). The `.deb` and Linux
+package checks run in CI.
+
+## Time
+
+| Phase | Start | Finish |
+| --- | --- | --- |
+| Context, contracts, plan | session start (about 20:45 -07:00) | 21:04 |
+| 218-F, C/E, A, G, H (checkpoint commits) | 21:04 | 21:33 |
+| 218-I gate (rc:validate, fixes, release tier) | 21:33 | 22:13 |
+| **Build 218 to the RC gate** | about 20:45 | **22:13 (about 1 h 30 min)** |
+
+## Commits (local, not pushed)
+
+`be596c02` 218-F · `f6f07b03` 218-C/E · `7c2a1a0b` 218-A/G/H · `e4c2e6df`
+version and notes · `dba19f94` gate fixes · `563f9795` gate record · plus the
+final handoff commit.
+
+## Next (needs the owner)
+
+1. **Push and signed RC1:** approval to push `claude/anxhost-build-218` to
+   `dev` (fast-forward from `d1f93acd`) and run `windows-release.yml`. Then the
+   RC report and `confirmed` for the in-place upgrade on the owner's PC.
+2. **Campaign 026:** merge its disabled SAUS adapter into `dev`, or keep it
+   on its branch.
+3. **SAUS:** key custody and when AnxBrowse M3 / AnxHost M4 are scheduled.
+4. **Account checks:** a real sign-in, activation and password recovery on
+   `anxhost.anxlabs.net` (the owner's account).
+5. **Supabase:** whether to fix the Auth Site URL and redirect list (production
+   auth policy; approval needed).
+6. **Startup sound:** the owner's own install keeps "on" because its settings
+   file says so; turn it off in Settings › Startup if wanted.
+7. **Node 01** (expected 2026-11-29): real hardware testing needs separate
+   authorization. Tell AnxHost which OS it will run (Windows: Agent updates by
+   installing AnxHost there; Debian/Ubuntu: Agent package and a key SSH profile).
