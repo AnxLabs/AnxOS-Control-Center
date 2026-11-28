@@ -222,3 +222,22 @@ Desktop and the disposable `anx215-a` node.
 - Build 216 and 217 clients update as before: their metadata carries the
   same "Private Alpha" channel the guard matches (`website/config.js`,
   `write-update-manifest.js`).
+
+### Final gate
+
+**`RC_FAIL_FAST=0 npm run rc:validate`** on `e4c2e6df` (clean tree,
+21:33 to about 21:50 -07:00): **443 of 448 passed, 5 failed.** Each failure was
+investigated alone:
+
+| Suite | Cause | Result |
+| --- | --- | --- |
+| `docker:smoke` | Caused by 218-A: the Docker workspace guard reads `createSecurityConfirmation({ title: "Remove Docker volume?"` on one line, and the impact change had split the call. | Fixed in the product (one-line call with `impact`); PASS |
+| `ui:network-page:smoke` | Caused by 218-C: the guard requires `app.js` directly after `connectivityPresentation.js`; the new models sat between them. | Fixed (models load first); PASS |
+| `backup-file-fixes:smoke` check 7 | Harness gap: the restore confirmation's sandbox lacked the new `getInstanceNodeLabel`. | Stub added, assertions unchanged; PASS 10/10 |
+| `startup-minimum:smoke` M7 | **Environmental.** M7 matches `\n` in `app.js`; this worktree was checked out with `core.autocrlf=true`, so the working copy is CRLF while git stores LF (`git ls-files --eol`: `i/lf w/crlf`). Run against the committed `app.js` from HEAD: **PASS 7/7.** CI checks out LF. | Not changed |
+| `device-architecture:smoke` | Timed out at 120 s during the sweep; alone it passes in 7 s. It reads hardware sensors and touches no Build 218 code. | Load-only; PASS alone |
+
+Fixes committed as `dba19f94`. After them: `docker`, `ui:network-page`,
+`backup-file-fixes`, `update-experience`, `template-author-display`,
+`agent-update-ux`, `update-hub-ui-qa` (10/10) and the capability inventory
+(1,580, 0 unmapped) PASS.
