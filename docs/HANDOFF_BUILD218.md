@@ -367,11 +367,51 @@ Windows (signed), Linux.
   clean install.
 - Status: 🟢 READY FOR PUBLICATION; the owner replied `🚀 publish`.
 
+## Published (2026-11-28)
+
+- The owner approved with `🚀 publish`. Records were pushed to `dev`
+  (`dbd9f80d..8f73ee30`).
+- `v2.0-build218` (annotated, "AnxHost Control Center v2.0-build218") was
+  tagged on the accepted RC1 commit `dbd9f80d`. There was no RC2; the only
+  rebuild was the tag run.
+- **Release run** 46221038245 passed all five jobs (static validation,
+  rc-validation, Windows, Linux, publish) and published 12 assets to
+  AnxOS-Control-Center-Releases.
+- **Published files**, downloaded and checked:
+  - All 11 `SHA256SUMS` entries match; exactly one Setup asset, the one the
+    updater picks.
+  - Setup, its embedded engine and the portable are Authenticode Valid
+    (timestamped); the engine's SHA-256 (`f052cf72…`) is compiled into Setup.
+  - `latest.yml` (SHA-512, size) describes Setup; `update-manifest.json` reads
+    2.0 Build 218 Private Alpha; the release notes are
+    `RELEASE_NOTES_2.0-build218.md`.
+  - The Agent package's `agent-release.json` names `dbd9f80d`, clean tree.
+  - The tag run signs again, so the files differ from RC1's.
+
+  | Asset | SHA-256 |
+  | --- | --- |
+  | Setup | `7cca2d353b4d8f70cc336156c6115efb71612cd707eb22f55ddd22b906d75ef6` |
+  | Portable | `a69edd8949281171442d72f63f09da01677feb16bff639bf7130a77e6111df7a` |
+  | Linux `.deb` | `1c1f23df039efc9815556299408fd152021e1ac6a1d64d1d28246e9e2ffcd605` |
+  | AppImage | `5ea7f3a154ba769125343d9b945d665b65faf19405f0de4746c42873c45fe33f` |
+  | Agent `.deb` | `13c511334ab57d2d1f2a6ea22f5a55ade3d347dae3a6f98b22c90e4b7b097f4a` |
+
+- **Promotion run** 46223181721 passed every step: website metadata commit
+  `5d4b6862` on `dev`, Stable Latest in both repositories, the Releases README
+  managed section, and the guarded Pages deploy 46223208165 (success).
+- **Public checks:** both repositories report Latest `v2.0-build218`; the
+  updater's `latest.yml` and `update-manifest.json` at `releases/latest` are
+  Build 218; `anxhost.anxlabs.net` config (`build: 218`,
+  `releaseTag: v2.0-build218`), Home and Download name Build 218;
+  `website-launch-check --stage=switched` passes 15 of 15; the download API
+  sent all 48 sampled requests (4 platforms, 6 each, on both hosts) to the
+  Build 218 files.
+- SAUS was not part of this release; it stays an independent project
+  awaiting production acceptance (`AnxLabs/SAUS` pull request #1, open).
+
 ## Next (needs the owner)
 
-1. **Push and signed RC1:** approval to push `claude/anxhost-build-218` to
-   `dev` (fast-forward from `d1f93acd`) and run `windows-release.yml`. Then the
-   RC report and `confirmed` for the in-place upgrade on the owner's PC.
+1. **Build 218 is published** (above). Nothing is pending for the release.
 2. **SAUS (separate from Build 218):** merge of `AnxLabs/SAUS` pull request
    #1, the key ceremony (D1 signing computer deferred), the R2 feed, then
    per-app wiring in a later build. Campaign 026 is superseded by the
