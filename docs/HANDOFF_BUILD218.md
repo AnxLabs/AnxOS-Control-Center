@@ -292,6 +292,81 @@ SAUS is recorded as independent shared infrastructure awaiting production
 acceptance (repository `AnxLabs/SAUS`, pull request #1 not merged). It is not
 integrated into AnxHost in production, and Build 218 makes no SAUS claim.
 
+## RC1 (signed): run 46193701470, commit `dbd9f80d`
+
+Pushed to `dev` with the owner's approval (fast-forward `d1f93acd..dbd9f80d`)
+and built by `windows-release.yml` (workflow_dispatch; publish skipped,
+nothing released). All jobs green: static validation, RC validation (448/448
+suites on Linux, including `frozen-identifiers`, `anxhost-setup-contract`,
+`agent:package`, `local-agent:runtime`, `update-handoff` and `versioning`),
+Windows (signed), Linux.
+
+| Artifact | SHA-256 |
+| --- | --- |
+| `AnxOS-Control-Center-Setup-2.0-build218.exe` (441,583,056 bytes) | `ab70972ee09868f17b25c59d5c9840708c25a519fc998029f8a4361fea920539` |
+| embedded engine (440,545,464 bytes, not published) | `a5be3f7ad82f98c86950292622b3a321832de26320d87e1376903b315d4c77b5` |
+| `AnxOS-Control-Center-2.0-build218-portable.exe` | `2015ba002420e946c4c7883b9078f3c88f96c9b2ba4c2e140f48b733fe078b92` |
+| `AnxOS-Control-Center-2.0-build218.deb` | `8975e26d6cf164f34b7699ac3d4e07e39b4201aa267971270ce0820d8315243b` |
+| `AnxOS-Control-Center-2.0-build218.AppImage` | `0ff8d3cc680e3b7ca957a0abedbf28c0f13a0492491c68b5131d01cd8c7a8dc2` |
+| `AnxOS-Agent-2.0-build218.deb` | `906d08dbf8b21f966cb6b1a6dbd4d323ff85eec863857cf5b96d0f7c9bd058eb` |
+| `latest.yml` | `111164c5ca608cf01b9b16bc38859f8b7226a343cb5a0b7ee75c71dc6bfe37ca` |
+
+- Setup, engine and portable Authenticode Valid (the pinned publisher,
+  Microsoft ID Verified CS EOC CA 03, timestamped). The engine's SHA-256 is
+  compiled into Setup, and the engine is neither Build 217's engine nor its
+  Setup. Setup is 23,672 bytes larger than Build 217's (no packaging jump).
+- `latest.yml` (SHA-512, size) describes Setup; the updater's
+  `/setup.*\.exe$/i` matches exactly one asset. The publish job's manifest
+  (7 assets), `SHA256SUMS` and `validate-release-artifacts.js` pass locally for
+  `v2.0-build218`.
+- Agent package (WSL Ubuntu 24.04, `dpkg-deb`) against published Build 217:
+  `postinst`, `prerm`, `postrm`, the systemd unit, the sudoers rule,
+  `/usr/bin/anxos-agent` and the bundled Node runtime are byte-identical; no
+  CR byte in any text file; 2 new files (`istuImpact.js`,
+  `updateExperience.js`); `agent-release.json` reports `2.0-build218` from
+  `dbd9f80d`, clean tree.
+- Frozen identifiers: `frozen-identifiers:smoke` 76 checks; engine and
+  portable keep the product name "AnxOS Control Center", Setup reads "AnxHost
+  Setup 2.0-build218".
+
+## RC1 acceptance on the owner's PC (2026-11-28, after "confirmed")
+
+- **Before:** installed Build 217; the Local Agent (Windows, no game servers)
+  reported `2.0-build217`. App data (`%APPDATA%\AnxHub`,
+  `%APPDATA%\AnxOS Control Center`, `%LOCALAPPDATA%\AnxHub`; 15,664 files)
+  copied to `%LOCALAPPDATA%\AnxHost-RC-backups\before-build218-rc1-20261128-202133`
+  with no failures.
+- **Upgrade (Computer Use):** Setup showed "Installed Build 217 → New Build
+  218", checked the installer's signature, asked before closing the app
+  ("the Helper is stopped first"), replaced the files and finished with
+  "Updated to Build 218 · Helper running". Setup was started as the same,
+  non-elevated user by the shell (File Explorer is click-only for Computer
+  Use); every Setup screen was driven by Computer Use.
+- **After:** the Local Agent reports `2.0-build218` with the same installation
+  id; the installed executable is Authenticode Valid; all 703 config files
+  kept (none missing or added).
+- **Acceptance:** About shows Build 218, Private Alpha, `dbd9f80`.
+  Settings › Updates: up to date, This PC's Agent "Same build as this app",
+  Anxlab Build 214 with its key sign-in note, VPS not connected, history kept.
+  Check for Updates against the live feed (latest Build 217) offers no
+  downgrade. Delete server (AnxRP) shows the shared confirmation block and
+  Cancel leaves the server unchanged ("Delete canceled."). Home, My Servers
+  (all computers, the offline VPS as "last known list"), Add Server ("AnxHost"
+  authors), Docker, Files, Terminal, Backups, Network (Playit, 2 tunnels),
+  Activity and Security load with real data. Closing to the tray and reopening
+  returns the same window and process.
+- **Logs since the upgrade:** no new error class; the 13 error lines are the
+  pre-existing offline VPS (`127.0.0.1:47132`), 14 of which were logged in the
+  26 minutes before the upgrade.
+- **Observations (not blocking):** the Download Manager still lists two failed
+  installs from 2026-11-27 (history written before the upgrade). On an RC the
+  up-to-date wording ("Build 218 is the latest Private Alpha build") runs
+  ahead of the feed, whose latest is Build 217 until publication.
+- **Not tested:** the real sign-in on the new domain (owner's account), remote
+  Agent updates (Anxlab needs key sign-in), Phone Access, a Windows Sandbox
+  clean install.
+- Status: 🟢 READY FOR PUBLICATION; the owner replied `🚀 publish`.
+
 ## Next (needs the owner)
 
 1. **Push and signed RC1:** approval to push `claude/anxhost-build-218` to
