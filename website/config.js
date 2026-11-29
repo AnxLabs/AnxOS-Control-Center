@@ -5,18 +5,18 @@ window.ANXOS_DOWNLOAD_CONFIG = {
   siteUrl: "https://anxhost.anxlabs.net",
   logoPath: "/assets/anxhost-logo.png",
   latestVersion: "2.0",
-  build: "217",
-  buildNumber: "217",
+  build: "218",
+  buildNumber: "218",
   channel: "Private Alpha",
-  releaseLabel: "Version 2.0 Build 217 Private Alpha",
-  releaseDate: "November 27, 2026",
-  releaseTag: "v2.0-build217",
+  releaseLabel: "Version 2.0 Build 218 Private Alpha",
+  releaseDate: "November 28, 2026",
+  releaseTag: "v2.0-build218",
   releaseRepository: {
     owner: "AnxLabs",
     repo: "AnxOS-Control-Center-Releases",
   },
   repositoryUrl: "https://github.com/AnxLabs/AnxOS-Control-Center-Releases",
-  releaseUrl: "https://github.com/AnxLabs/AnxOS-Control-Center-Releases/releases/tag/v2.0-build217",
+  releaseUrl: "https://github.com/AnxLabs/AnxOS-Control-Center-Releases/releases/tag/v2.0-build218",
   githubReleasesApiUrl: "https://api.github.com/repos/AnxLabs/AnxOS-Control-Center-Releases/releases?per_page=20",
   stableDownloadEndpoints: {
     windows: "/api/download/latest/windows",
@@ -26,23 +26,48 @@ window.ANXOS_DOWNLOAD_CONFIG = {
   },
   releaseAssets: [
       {
-          fileName: "AnxOS-Control-Center-Setup-2.0-build217.exe",
-          url: "https://github.com/AnxLabs/AnxOS-Control-Center-Releases/releases/download/v2.0-build217/AnxOS-Control-Center-Setup-2.0-build217.exe"
+          fileName: "AnxOS-Control-Center-Setup-2.0-build218.exe",
+          url: "https://github.com/AnxLabs/AnxOS-Control-Center-Releases/releases/download/v2.0-build218/AnxOS-Control-Center-Setup-2.0-build218.exe"
       },
       {
-          fileName: "AnxOS-Control-Center-2.0-build217-portable.exe",
-          url: "https://github.com/AnxLabs/AnxOS-Control-Center-Releases/releases/download/v2.0-build217/AnxOS-Control-Center-2.0-build217-portable.exe"
+          fileName: "AnxOS-Control-Center-2.0-build218-portable.exe",
+          url: "https://github.com/AnxLabs/AnxOS-Control-Center-Releases/releases/download/v2.0-build218/AnxOS-Control-Center-2.0-build218-portable.exe"
       },
       {
-          fileName: "AnxOS-Control-Center-2.0-build217.AppImage",
-          url: "https://github.com/AnxLabs/AnxOS-Control-Center-Releases/releases/download/v2.0-build217/AnxOS-Control-Center-2.0-build217.AppImage"
+          fileName: "AnxOS-Control-Center-2.0-build218.AppImage",
+          url: "https://github.com/AnxLabs/AnxOS-Control-Center-Releases/releases/download/v2.0-build218/AnxOS-Control-Center-2.0-build218.AppImage"
       },
       {
-          fileName: "AnxOS-Control-Center-2.0-build217.deb",
-          url: "https://github.com/AnxLabs/AnxOS-Control-Center-Releases/releases/download/v2.0-build217/AnxOS-Control-Center-2.0-build217.deb"
+          fileName: "AnxOS-Control-Center-2.0-build218.deb",
+          url: "https://github.com/AnxLabs/AnxOS-Control-Center-Releases/releases/download/v2.0-build218/AnxOS-Control-Center-2.0-build218.deb"
       }
   ],
   releaseNotes: [
+      {
+          "version": "2.0",
+          "build": 218,
+          "channel": "Private Alpha",
+          "tag": "v2.0-build218",
+          "date": "November 28, 2026",
+          "datetime": "2026-11-29",
+          "title": "AnxHost Control Center v2.0 — Build 218",
+          "summary": "Build 218 makes AnxHost simpler to understand. Updates for this app and for the Agents on your computers are now in one place and explained in plain words, important actions say exactly what they will do before you confirm them, and adding another computer is clearer. Your servers, computers, settings, backups, SSH profiles and paired phones carry over when you update.",
+          "changes": [
+              "**One place for updates.** Settings › Updates now tells you whether an update is available, what it changes, why to install it, whether your servers stop, whether your data is kept, how long it takes, what permission it needs and what to do if it fails. It also lists the Agent on each of your computers, with its build and whether it can be updated from here (and if not, why), and one history of app and Agent updates. Technical details are still there, folded under \"Technical details\".",
+              "**Cancel a download.** A running update download shows its real progress and can be cancelled. Nothing is changed, and the partial file is removed.",
+              "**Confirmations say what will happen.** Updating or restarting an Agent, stopping, updating, restoring or deleting a server, removing Docker containers and volumes, sharing a server, removing a computer and managing Phone Access now show the same short list: what happens, which computer, what permission, whether servers stop, what happens to your data and what happens if it fails. Every confirmation you had before is still there.",
+              "**Add Computer explains what pairing needs.** Both computers on the same network or tailnet; the code works once and expires after 10 minutes; pairing doesn't start, stop or change any server; and if it fails, nothing is saved.",
+              "**Updates stay on your channel.** A build published for another channel (for example Beta) is shown as a notice, never offered as an update. AnxHost never moves you to another channel.",
+              "**Add Server shows \"AnxHost\"** as the author of AnxLabs' own templates. Searching for \"anxhost\" or \"anxos\" finds them.",
+              "**A failed update could only say \"Update failed.\"** It now says what happened (for example \"The update didn't pass its safety check\" or \"AnxHost couldn't reach the update service\") and what you can do, and the exact error stays under Technical details.",
+              "Updates still use AnxHost's own verified update chain. The shared AnxLabs update service (SAUS) is not used for AnxHost yet.",
+              "Agent updates from this app are for Linux computers. A Windows computer's Agent updates when AnxHost is updated on that computer.",
+              "The update history starts with this build for app updates.",
+              "Sign-up confirmation and password-reset emails still open pages on `anxoscontrolcenter.org`.",
+              "See `docs/KNOWN_LIMITATIONS.md` for the full list."
+          ],
+          "url": "https://github.com/AnxLabs/AnxOS-Control-Center-Releases/releases/tag/v2.0-build218"
+      },
       {
           "version": "2.0",
           "build": 217,
