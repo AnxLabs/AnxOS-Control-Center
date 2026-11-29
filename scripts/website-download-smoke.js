@@ -10,7 +10,9 @@ const publicOwner = "AnxLabs";
 const publicRepo = "AnxOS-Control-Center-Releases";
 const publicRepository = `${publicOwner}/${publicRepo}`;
 const publicRepositoryUrl = `https://github.com/${publicRepository}`;
-const privateSourceRepositoryUrl = "https://github.com/AnxLabs/AnxOS-Control-Center";
+const privateSourceRepositoryUrl = "https://github.com/AnxLabs/AnxHost-Control-Center";
+// Former name of the source repository (renamed 2026-11-28; GitHub redirects it).
+const formerSourceRepositoryUrl = "https://github.com/AnxLabs/AnxOS-Control-Center";
 const legacyRepositoryUrl = "https://github.com/bungopam-byte/AnxOS-Control-Center-Releases";
 
 function readWebsite(file) {
@@ -87,7 +89,9 @@ async function main() {
   const canonicalAssetUrl = makeAsset("AnxOS-Control-Center-Setup-1.7-build142.exe").browser_download_url;
   assert.strictEqual(canonicalRepository?.repositoryUrl, publicRepositoryUrl, "Canonical AnxLabs release repository configuration must be accepted.");
   assert.strictEqual(service.isExpectedAssetUrl(canonicalAssetUrl, canonicalRepository), true, "Canonical AnxLabs release assets must be accepted.");
-  assert.strictEqual(service.isExpectedAssetUrl(`${privateSourceRepositoryUrl}/releases/download/v1.7-build142/source.exe`, canonicalRepository), false, "Source repository binaries must be rejected.");
+  for (const sourceUrl of [privateSourceRepositoryUrl, formerSourceRepositoryUrl]) {
+    assert.strictEqual(service.isExpectedAssetUrl(`${sourceUrl}/releases/download/v1.7-build142/source.exe`, canonicalRepository), false, `Source repository binaries must be rejected (${sourceUrl}).`);
+  }
   assert.strictEqual(service.isExpectedAssetUrl("https://github.com/other/repo/releases/download/v1/test.exe", canonicalRepository), false, "Unrelated GitHub release assets must be rejected.");
   assert.strictEqual(service.isExpectedAssetUrl("not a URL", canonicalRepository), false, "Malformed release asset URLs must be rejected.");
   assert.strictEqual(service.repositoryFromConfig({ repositoryUrl: legacyRepositoryUrl }), null, "The legacy owner must not be treated as the canonical release repository.");
@@ -206,7 +210,9 @@ async function main() {
   assert(site.includes('button.addEventListener("click", () =>') && site.includes("applyDownloads({ force: true })") && site.includes("setDownloadLinksLoading()"), "Retry should reset loading state and force a fresh release lookup.");
   assert(site.includes("isExpectedAssetUrl") || fs.readFileSync(path.join(websiteRoot, "release-download-service.js"), "utf8").includes("isExpectedAssetUrl"), "Download URLs should be allowlisted.");
   assert(config.includes("releaseRepository") && config.includes(publicRepo) && config.includes(`https://api.github.com/repos/${publicRepository}/releases?per_page=20`), "Config should use the public release-only repository.");
-  assert(!new RegExp(`${privateSourceRepositoryUrl.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?:/releases|["'])`).test(config), "Browser release discovery must not use the private source repository.");
+  for (const sourceUrl of [privateSourceRepositoryUrl, formerSourceRepositoryUrl]) {
+    assert(!new RegExp(`${sourceUrl.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?:/releases|["'])`).test(config), `Browser release discovery must not use the private source repository (${sourceUrl}).`);
+  }
   assert(!/GITHUB_TOKEN|GH_TOKEN|PERSONAL_ACCESS_TOKEN|ANXOS_RELEASE_REPO_TOKEN/.test(`${download}\n${downloadHtml}\n${site}\n${config}\n${fs.readFileSync(path.join(websiteRoot, "release-download-service.js"), "utf8")}`), "Frontend download code must not contain GitHub tokens or token variable names.");
   assert(config.includes("githubReleasesApiUrl") && config.includes("stableDownloadEndpoints") && config.includes("releaseAssets"), "Config should contain release discovery settings and public release asset fallback metadata.");
   assert(workflow.includes("sha256sum * > SHA256SUMS") && workflow.includes("update-manifest.json") && workflow.includes("ANXOS_RELEASE_REPO_TOKEN") && workflow.includes(publicRepository), "Release workflow should publish checksummed artifacts and updater metadata to the public release repository using a server-side secret.");
@@ -214,7 +220,9 @@ async function main() {
   const functionsHelper = await import(pathToFileURL(path.join(root, "functions", "_shared", "release-download.mjs")).href);
   assert.strictEqual(functionsHelper.DEFAULT_RELEASE_REPOSITORY, publicRepository, "Pages Functions should default to the public release repository.");
   assert.strictEqual(functionsHelper.repositoryFromEnv({ ANXOS_RELEASE_REPOSITORY: publicRepository })?.repositoryUrl, publicRepositoryUrl, "Pages Functions must accept the canonical repository.");
-  assert.strictEqual(functionsHelper.repositoryFromEnv({ ANXOS_RELEASE_REPOSITORY: "AnxLabs/AnxOS-Control-Center" }), null, "Pages Functions must reject the source repository.");
+  for (const sourceRepository of ["AnxLabs/AnxHost-Control-Center", "AnxLabs/AnxOS-Control-Center"]) {
+    assert.strictEqual(functionsHelper.repositoryFromEnv({ ANXOS_RELEASE_REPOSITORY: sourceRepository }), null, `Pages Functions must reject the source repository (${sourceRepository}).`);
+  }
   assert.strictEqual(functionsHelper.repositoryFromEnv({ ANXOS_RELEASE_REPOSITORY: "other/repo" }), null, "Pages Functions must reject unrelated repositories.");
   assert.strictEqual(functionsHelper.repositoryFromEnv({ ANXOS_RELEASE_REPOSITORY: "malformed" }), null, "Pages Functions must reject malformed repository configuration.");
   assert.strictEqual(functionsHelper.repositoryFromEnv({ ANXOS_RELEASE_REPOSITORY: "bungopam-byte/AnxOS-Control-Center-Releases" }), null, "Pages Functions must reject the legacy owner as non-canonical.");

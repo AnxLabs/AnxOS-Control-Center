@@ -118,7 +118,7 @@ New to all this? The [step-by-step guide](docs/NEW_USER_GUIDE.md) walks through 
 | Set it up for the first time | [New User Guide](docs/NEW_USER_GUIDE.md) |
 | Test it as a Private Alpha tester | [Tester Guide](docs/PRIVATE_ALPHA_TESTER_GUIDE.md) |
 | Know what isn't finished yet | [Known Limitations](docs/KNOWN_LIMITATIONS.md) |
-| Report a problem | [Open an issue](https://github.com/AnxLabs/AnxOS-Control-Center/issues) with your build number and what happened. Never paste passwords, tokens or pairing codes. |
+| Report a problem | [Open an issue](https://github.com/AnxLabs/AnxHost-Control-Center/issues) with your build number and what happened. Never paste passwords, tokens or pairing codes. |
 | Find everything else | [Documentation Index](docs/DOCUMENTATION_INDEX.md) |
 
 <details>

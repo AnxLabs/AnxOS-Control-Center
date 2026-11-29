@@ -1,7 +1,7 @@
 # Repository Map & Cleanup Audit
 
 **Audit date:** 2026-11-06  
-**Repository:** `AnxLabs/AnxOS-Control-Center`  
+**Repository:** `AnxLabs/AnxHost-Control-Center` (renamed from `AnxLabs/AnxOS-Control-Center` on 2026-11-28; GitHub redirects the old name)\
 **Source audited:** GitHub `dev` @ `8419364bdbfee19bb7e0cd91f281575367e95ebf`  
 **Scope:** repository organization and candidate cleanup; no application or runtime behavior changed
 
@@ -37,7 +37,7 @@ Do not purge older smoke tests solely because they are numerous or not reference
 
 ## Release notes / Phase 1
 
-Merged [PR #49](https://github.com/AnxLabs/AnxOS-Control-Center/pull/49) archived **12 old root-level release notes** under `docs/releases/` as unchanged Git blobs. Its final diff included twelve **renames** and one compatibility fix to the historical notes backfill script; no application source was modified.
+Merged [PR #49](https://github.com/AnxLabs/AnxHost-Control-Center/pull/49) archived **12 old root-level release notes** under `docs/releases/` as unchanged Git blobs. Its final diff included twelve **renames** and one compatibility fix to the historical notes backfill script; no application source was modified.
 
 - Keep **`RELEASE_NOTES_2.0-build210.md`** at the root: `scripts/versioning-smoke.js`, `scripts/sync-website-release.js` and `.github/workflows/windows-release.yml` read a matching current root notes file.
 - `docs/releases/` is an archive, not a replacement for the active release metadata contract.
@@ -77,7 +77,7 @@ Compared with `dev` at the audit tip:
 
 Four branches have no unique commits versus `dev`, but local-worktree use, external automations, and human references have **not** been ruled out. The AnxPC Bridge was unreachable during this audit. Do not delete those branches until local state and external references are checked and AJ explicitly approves deletion.
 
-**Draft [PR #48](https://github.com/AnxLabs/AnxOS-Control-Center/pull/48)** is security-sensitive updater/channel work. Its current head was not covered by an older Sentinel review; preserve it and require current-head review before merge.
+**Draft [PR #48](https://github.com/AnxLabs/AnxHost-Control-Center/pull/48)** is security-sensitive updater/channel work. Its current head was not covered by an older Sentinel review; preserve it and require current-head review before merge.
 
 ## Historical docs and possible clutter
 

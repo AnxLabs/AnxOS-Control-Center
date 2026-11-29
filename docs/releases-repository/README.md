@@ -93,11 +93,11 @@ If you find a security problem, don't post the details in a public issue: open a
 
 ## Known limitations
 
-See [Known Limitations](https://github.com/AnxLabs/AnxOS-Control-Center/blob/main/docs/KNOWN_LIMITATIONS.md). In short: Private Alpha builds change quickly, Linux packages are checksum-verified but not code-signed, Windows SmartScreen may warn about a new download until it builds reputation, and updating an Agent stops the servers it runs.
+See [Known Limitations](https://github.com/AnxLabs/AnxHost-Control-Center/blob/main/docs/KNOWN_LIMITATIONS.md). In short: Private Alpha builds change quickly, Linux packages are checksum-verified but not code-signed, Windows SmartScreen may warn about a new download until it builds reputation, and updating an Agent stops the servers it runs.
 
 ## Report a problem
 
-Open an issue in the [main repository](https://github.com/AnxLabs/AnxOS-Control-Center/issues) with the build number, what you did, what happened, and a screenshot or the app's exported diagnostics. Never include passwords, Agent tokens, pairing codes or unredacted logs.
+Open an issue in the [main repository](https://github.com/AnxLabs/AnxHost-Control-Center/issues) with the build number, what you did, what happened, and a screenshot or the app's exported diagnostics. Never include passwords, Agent tokens, pairing codes or unredacted logs.
 
 ## Release history
 
@@ -105,7 +105,7 @@ Every release, with full notes, is on the [Releases page](https://github.com/Anx
 
 ## Source code
 
-This repository only distributes official builds, checksums and updater metadata. The application source is in [AnxLabs/AnxOS-Control-Center](https://github.com/AnxLabs/AnxOS-Control-Center).
+This repository only distributes official builds, checksums and updater metadata. The application source is in [AnxLabs/AnxHost-Control-Center](https://github.com/AnxLabs/AnxHost-Control-Center).
 
 ---
 

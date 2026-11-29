@@ -6,7 +6,9 @@ const source = fs.readFileSync(path.join(__dirname, "..", "website", "functions"
 const worker = fs.readFileSync(path.join(__dirname, "..", "website", "_worker.js"), "utf8");
 const releaseWorkflow = fs.readFileSync(path.join(__dirname, "..", ".github", "workflows", "windows-release.yml"), "utf8");
 const canonicalRepository = "AnxLabs/AnxOS-Control-Center-Releases";
-const sourceRepository = "AnxLabs/AnxOS-Control-Center";
+// The source repository was renamed on 2026-11-28; GitHub redirects the old
+// name, so neither may become a release target.
+const sourceRepositories = ["AnxLabs/AnxHost-Control-Center", "AnxLabs/AnxOS-Control-Center"];
 const workflowReleaseTargets = [...releaseWorkflow.matchAll(/^\s*ANXOS_RELEASE_REPOSITORY:\s*(\S+)\s*$/gm)].map((match) => match[1]);
 const binaryPublishStart = releaseWorkflow.indexOf("- name: Publish tagged release");
 const binaryPublishEnd = releaseWorkflow.indexOf("- name: Publish source-repository release pointer", binaryPublishStart);
@@ -22,7 +24,7 @@ assert(!source.includes("bungopam-byte/AnxOS-Control-Center-Releases") && !worke
 assert(releaseWorkflow.includes(`ANXOS_RELEASE_REPOSITORY: ${canonicalRepository}`), "The Windows release workflow must publish binaries only to the canonical release repository.");
 assert(!releaseWorkflow.includes("bungopam-byte/AnxOS-Control-Center-Releases"), "The Windows release workflow must not regress to the obsolete release owner.");
 assert(workflowReleaseTargets.length > 0 && workflowReleaseTargets.every((target) => target === canonicalRepository), "Every Windows binary release target must be the exact canonical release repository.");
-assert(!workflowReleaseTargets.includes(sourceRepository), "The source repository must never become the Windows binary release target.");
+assert(sourceRepositories.every((repository) => !workflowReleaseTargets.includes(repository)), "The source repository (current or former name) must never become the Windows binary release target.");
 assert(binaryPublishStart >= 0 && binaryPublishEnd > binaryPublishStart, "The binary publish workflow block must remain identifiable.");
 assert(!binaryPublishBlock.includes("--clobber"), "The Windows release workflow must never overwrite an existing release asset.");
 assert(binaryPublishBlock.includes("refusing to replace immutable release assets") && binaryPublishBlock.includes("exit 1"), "An existing binary release must fail closed before publication.");
