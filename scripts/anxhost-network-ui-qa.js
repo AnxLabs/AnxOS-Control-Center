@@ -127,7 +127,14 @@ async function run() {
     await page.waitForTimeout(1500);
     const n3 = await page.evaluate(async () => {
       const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-      document.querySelector('[data-network-action="run-diagnostics"]').click();
+      // Run Diagnostics stays disabled until the page has loaded its provider
+      // status, which takes 2-3 s against the fixture Agent on some PCs (Build
+      // 219: the fixed 1.5 s wait then clicked a disabled button, on the 218
+      // base too). Wait for the button a user would wait for.
+      const runButton = document.querySelector('[data-network-action="run-diagnostics"]');
+      for (let i = 0; i < 200 && runButton.disabled; i += 1) await wait(150);
+      const enabledInTime = !runButton.disabled;
+      runButton.click();
       for (let i = 0; i < 100 && !document.querySelector("[data-stage-id]"); i += 1) await wait(150);
       // Stage actions appear only on a stage that needs a fix, and every
       // stage passes against the test Agent. One real stage is given the
@@ -152,9 +159,9 @@ async function run() {
       const refresh = document.querySelector('[data-stage-action="open-network"]');
       refresh?.click();
       await wait(800);
-      return { actions, synthetic, copied: copied.length, stages: document.querySelectorAll("[data-stage-id]").length, page: document.querySelector(".page.is-active")?.dataset.page, hadCopy: Boolean(copy), hadRefresh: Boolean(refresh) };
+      return { enabledInTime, actions, synthetic, copied: copied.length, stages: document.querySelectorAll("[data-stage-id]").length, page: document.querySelector(".page.is-active")?.dataset.page, hadCopy: Boolean(copy), hadRefresh: Boolean(refresh) };
     });
-    check("N3", n3.stages > 0 && n3.actions.length > 0, `Run Diagnostics shows ${n3.stages} stages; stage actions render (${n3.actions.join(", ")}${n3.synthetic ? "; every stage passed, so one was given a fix to show its actions" : ""})`);
+    check("N3", n3.enabledInTime && n3.stages > 0 && n3.actions.length > 0, `Run Diagnostics ${n3.enabledInTime ? "enabled once the page loaded" : "never enabled within 30 s"}; shows ${n3.stages} stages; stage actions render (${n3.actions.join(", ")}${n3.synthetic ? "; every stage passed, so one was given a fix to show its actions" : ""})`);
     check("N3", n3.hadCopy && n3.copied === 1 && n3.hadRefresh && n3.page === "network", `stage actions work: copy details copied=${n3.copied}${n3.hadRefresh ? ", open-network refreshes in place" : ""}`);
     await shot(page, "a7-1280-network");
 
