@@ -454,6 +454,11 @@ const IPC_FAMILIES = [
       // (importCatalog never writes the catalog) — both are read tier, exactly
       // like marketplace:getInstallPlan above.
       "marketplace:exportCatalog", "marketplace:importCatalog",
+      // Build 219 Blueprints: definitions, read-only deployment plans and
+      // deployment records. Export writes the sanitized definition to a file
+      // the user picks, like marketplace:exportCatalog.
+      "blueprints:list", "blueprints:get", "blueprints:plan", "blueprints:listDeployments",
+      "blueprints:getDeployment", "blueprints:export",
     ],
   },
   {
@@ -465,6 +470,12 @@ const IPC_FAMILIES = [
       "marketplace:importCommunityTemplate", "marketplace:installTemplate", "marketplace:installPack",
       "marketplace:updateSteamServer", "marketplace:openManualDownloadPage", "marketplace:importManualDownloadFile",
       "marketplace:resumeManualInstall", "marketplace:cancelDownload", "marketplace:retryDownload", "marketplace:chooseApplicationFile",
+      // Build 219 Blueprints: library changes, deployment (which installs
+      // through marketplace:installTemplate's path), clean-up of servers a
+      // deployment created, and the one-time read of generated credentials.
+      "blueprints:save", "blueprints:duplicate", "blueprints:rename", "blueprints:delete", "blueprints:import",
+      "blueprints:createFromServers", "blueprints:deploy", "blueprints:retryDeployment", "blueprints:cancelDeployment",
+      "blueprints:removeDeployment", "blueprints:takeCredentials",
     ],
   },
   {

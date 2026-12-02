@@ -3,10 +3,204 @@
 This file holds the plan of the build in progress first, then the plans of
 earlier builds, kept unchanged as the record.
 
-- **Build 218: Operation Unity** (in progress, below)
+- **Build 219: Operation Blueprints** (in progress, below)
+- **Build 218: Operation Unity** (published 2026-11-28 as `v2.0-build218` from RC1 `dbd9f80d`, below)
 - **Build 217: Operation Refinement** (published 2026-11-27 as `v2.0-build217` from RC1 `9e1b3455`, below)
 - **Build 216: AnxHost CC Rebirth** (complete; published 2026-11-27, see
   "Build 216" further down)
+
+---
+
+# Build 219: Operation Blueprints
+
+| Field | Value |
+| --- | --- |
+| Product | **AnxHost Control Center v2.0 Build 219** |
+| Status | Plan written 2026-12-01 from the owner's Build 219 brief, after 219-0 context recovery (section 1). Work proceeds as local checkpoint commits and stops at the signed RC1 approval gate. Record: `docs/HANDOFF_BUILD219.md`. |
+| Baseline | `origin/dev` at `9bf3c00f` ("plan the Releases repository rename for Build 219"), which is `v2.0-build218` (tag on RC1 `dbd9f80d`) plus the publication record, the source-repository rename (`d6f0b660`) and the rename plan. `release.json`: 2.0 Build 218 Private Alpha. |
+| Development branch | `claude/anxhost-build-219-blueprints-ec7aac`. The worktree started on an old Build 210 commit (`8745dcce`, an ancestor of `dev`); it was fast-forwarded to `9bf3c00f` with `git merge --ff-only` (no history lost, nothing reset). |
+| Governing protocol | `AGENTS.md` (ADP) |
+| Handoff | `docs/HANDOFF_BUILD219.md` |
+| Motto | 216 made it beautiful. 217 made it fast. 218 made it simple. 219 makes infrastructure reusable and more independent. |
+
+## 1. Context recovered (verified 2026-12-01, not trusted)
+
+| Brief says | Checked against | Result |
+| --- | --- | --- |
+| Published `v2.0-build218`, RC1 `dbd9f80d` | tags, `docs/HANDOFF_BUILD218.md` | Matches |
+| RC validation 448/448, release tier 158/158 | Build 218 handoff (CI RC run 448/448; local release tier 158/158) | Recorded there; reused for unchanged components |
+| Source repository `AnxLabs/AnxHost-Control-Center` | `git remote -v`, `d6f0b660` | Matches |
+| Releases rename plan in `9bf3c00f` | `git log origin/dev` | Matches (head of `dev`) |
+| SAUS independent, not in production | Build 218 handoff, no SAUS code on `dev` | Matches |
+| Desktop, Anxlab and VPS Agents on Build 218 | Owner's 218 notes (2026-11-29) | Re-checked read-only in 219-D |
+| Any Build 219 work already | every local and remote branch, `git log --all --since=2026-11-28` | **None** besides the rename plan |
+
+What already exists and is reused (read from the code):
+
+- **Marketplace** (`config/marketplace-templates.json`, 50 reviewed
+  templates; `marketplaceService.installTemplate`): durable install jobs
+  (`marketplaceInstallJobService`, shared V2-A job store, cancellation at
+  phase boundaries, interrupted installs reconciled as failed), dependency
+  checks that never auto-install unless asked, publisher trust, Docker,
+  Compose, SteamCMD and Java runtimes, user secrets declared by the template
+  (`userSecrets`, write-only) and generated secrets.
+- **Install plan preview** (`marketplace:getInstallPlan`): dependency diff and
+  disk preflight, read-only.
+- **Backups**: per-server schedules on the Agent (`backups:saveSchedule`:
+  full/world, interval hours, keep last, max age).
+- **Agent facts**: `/api/v1/health` (identity, capabilities, platform),
+  `/api/v1/system/summary` (CPU, memory, disk), instance and Docker lists.
+- **AnxNet** (`src/anxnet/*`): owner-signed roster, pinned fingerprints, TLS
+  1.3, relay (ciphertext only) and gateway (owner-signed, expiring grants
+  bound to one gateway fingerprint, one device and one service; management
+  ports refused at config, share and connect time; per-network route,
+  connection, flow and bandwidth limits). The desktop already configures
+  relays and gateways (`anxnet:setEdges`) and publishes services
+  (`anxnet:publishService`). `anxnet-smoke` X1-X13 covers most of the B5 list.
+- **The Network page's "AnxHost Relay"** is a hard-coded disabled provider
+  (`createRelayProviderState`). **Attribution bug found:** selecting any
+  provider renders `services[0]` (always the Playit service) under that
+  provider's name, so a Playit address appears as an AnxHost Relay address.
+
+## 2. Decisions
+
+1. **Blueprints are a thin, declarative layer over the Marketplace.** A
+   Blueprint is a versioned JSON document (`anxhost.blueprint`, format 1)
+   listing services, each naming a reviewed Marketplace template by id, with
+   ports, memory, Minecraft version, dependencies, secret references and a
+   backup schedule. Deployment calls the existing `installTemplate` and
+   `backups:saveSchedule`, once per service, in dependency order. There is no
+   second orchestration engine and no new repository.
+2. **No command execution through Blueprints.** The validator is strict: an
+   unknown key anywhere is refused, so a Blueprint cannot carry commands,
+   scripts, images, download URLs, startup arguments, paths or environment
+   blocks. Templates that need those (`importFile`, `programArguments`,
+   storage paths, `hostFolder`) are not Blueprint-compatible. Everything that
+   runs comes from the reviewed catalog that ships with the app.
+3. **Secrets are references only.** A service can name a template-declared
+   user secret (`secrets: [{ setting, ref }]`). The value is typed at deploy
+   time, passed through the existing write-only path and never saved in the
+   Blueprint, the deployment record or an export. Keys that look secret in
+   any other place are refused.
+4. **Environment variables:** only what the reviewed template defines.
+   The existing install path does not accept free-form variables, and adding
+   them would open a command-injection route for some runtimes. Recorded as a
+   limitation, not built.
+5. **Definitions and deployments are stored apart** (`blueprints.json` and
+   `blueprint-deployments.json` in the app's config folder). Deleting a
+   Blueprint never touches a deployment or a server; deleting a deployment
+   record never touches a server.
+6. **Single-computer deployments first.** Every service in one deployment goes
+   to one computer. Multi-computer placement is deferred (Build 220+ fleet
+   work): the install path is per-node, but cross-node dependencies would need
+   addresses the Blueprint cannot know safely.
+7. **AnxHost Relay = the existing AnxNet gateway, self-hosted.** The provider
+   reads the desktop's AnxNet status: no network, no gateway, gateway
+   configured, gateway connected, published routes. It is labelled
+   **Experimental**, never chosen automatically, and keeps Playit, Cloudflare
+   Tunnel, Tailscale and manual port forwarding exactly as they are.
+8. **Releases repository: both names, new first, old on 404 only.** A fallback
+   happens only when the new name is missing (404) or unreachable; a checksum,
+   signature, channel or authorization failure never triggers it. Workflows
+   keep publishing to the old name until stage 2 (owner approval).
+
+## 3. Phases and finish lines
+
+### 219-A1 — Blueprint foundation
+- `src/shared/blueprintModel.js` (pure): format, strict validation, template
+  compatibility, dependency ordering (cycles refused), secret-key detection,
+  export sanitizing, requirement summary.
+- Finish line: `blueprint-model-smoke` covers valid, malformed, unknown keys,
+  command-shaped fields, path traversal in ids, secret literals, cycles,
+  missing and incompatible templates, oversize documents.
+
+### 219-A2 — Blueprint library
+- `src/services/blueprintService.js` + `src/ipc/blueprintsIpc.js` + preload:
+  list, get, create, update, duplicate, rename, delete, import (file, validated
+  in the main process), export (sanitized), save from an existing server,
+  built-in examples (read-only, duplicable).
+- Renderer page **Blueprints** in the existing shell and design tokens.
+- Finish line: service smoke (store, import/export round-trip, no secret in
+  any file written), permission matrix updated, UI QA screenshots.
+
+### 219-A3 — Deployment planning
+- `src/shared/blueprintPlan.js` (pure) + fact collection in the service:
+  OS, architecture, Agent build and capabilities, CPU, memory, disk, Docker,
+  ports in use (servers and containers), existing workloads, dependency
+  preflight per template, network needs. Estimates are labelled as estimates.
+- Blocking findings stop the deployment; warnings need acknowledgement. The
+  plan never installs a dependency, opens a firewall or publishes anything.
+- Finish line: `blueprint-plan-smoke` over fixtures for each finding.
+
+### 219-A4 — Deployment and recovery
+- Deployment record with per-service state, persisted after every step.
+- Explicit approval (the shared ISTU confirmation) before anything runs.
+- Dependency order; real progress from install results; cancel between
+  services; on restart a running deployment becomes "interrupted"; retry
+  continues from the first unfinished service with the same idempotency keys;
+  one active deployment per Blueprint and computer; a name that already
+  belongs to another server is refused, never overwritten.
+- Clean-up removes only servers the deployment itself created and recorded,
+  after confirmation; pre-existing workloads are never touched; no rollback is
+  promised for anything irreversible.
+- Finish line: `blueprint-deploy-smoke` (ordering, partial success, cancel,
+  interruption and retry, duplicate refusal, clean-up scope).
+
+### 219-A5 — Examples and management
+- Built-in Blueprints chosen from the real catalog (Minecraft community server
+  with backups, Docker monitoring pair, Docker app with database, game server
+  with backups), each validated and planned in tests; deployments list their
+  servers, computer, state, failures and repair actions, and every server
+  stays manageable from My Servers, Docker and Computers.
+
+### 219-B — AnxHost Relay (self-hosted gateway)
+- B1: provider state from AnxNet status; capability split documented (private
+  relay vs public gateway).
+- B2/B3: Network page: setup state when no gateway, gateway address and
+  fingerprint, connection state, published routes with copyable public
+  endpoints, unpublish, where the server and the gateway run, what is exposed.
+  Fix the attribution bug. Diagnostics from AnxNet status.
+- B4: `docs/anxhost/SELF_HOSTED_EDGE.md` (VPS procedure, CGNAT, upload
+  limits, domain notes; nothing deployed).
+- B5: `relay-provider-smoke` (provider states, attribution, no management
+  port, no automatic switch) plus the existing `anxnet-smoke` and
+  `anxnet-edge-deploy-smoke` for transport security.
+
+### 219-C — Releases repository migration
+- Stage 0: probe script and procedure; **stop for approval** before creating
+  the disposable repository.
+- Stage 1: dual-name support in the desktop updater, package Agent updates,
+  the Agent CLI check, the Linux update helper, the website download service
+  and release scripts; frozen-identifier inventory updated for this migration
+  only; workflows unchanged until stage 2.
+
+### 219-D — Infrastructure readiness
+- Read-only state of the desktop, Anxlab, Node 01 and the VPS; no change on
+  any machine.
+
+### 219-E — Security, stabilization, RC preparation
+- Validation listed in the brief, release notes, known limitations, handoff,
+  version bump to Build 219, `rc:validate`, release tier; stop at the signed
+  RC1 approval gate.
+
+## 4. Approval boundaries (Build 219)
+
+| Action | Gate |
+| --- | --- |
+| Local checkpoint commits | Authorized by the brief |
+| Push, signed RC, merge, deployment, publication | Separate approval (ADP) |
+| Creating or deleting the disposable rename-test repository | Owner approval (stage 0) |
+| Renaming the production Releases repository | Not in Build 219 |
+| Workflow changes | Explicit approval; none planned |
+| Any change on Anxlab, Node 01 or the VPS; gateway deployment; DNS | Separate approval; none planned |
+| SAUS production activation | Not in Build 219 |
+
+## 5. Deferred (recorded, not built)
+
+- Multi-computer placement and fleet orchestration (Build 220).
+- Free-form environment variables in Blueprints.
+- An AnxLabs-managed relay (P4) or gateway (P5).
+- The production Releases rename (stage 2).
 
 ---
 

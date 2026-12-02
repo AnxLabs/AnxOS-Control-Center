@@ -367,6 +367,7 @@
     "update-channel-history:smoke": "node scripts/update-channel-history-smoke.js",
     "update-experience:smoke": "node scripts/update-experience-smoke.js",
     "node01-readiness:smoke": "node scripts/node01-readiness-smoke.js",
+    "blueprint:smoke": "node scripts/blueprint-smoke.js",
     "template-author-display:smoke": "node scripts/template-author-display-smoke.js",
     "mobile-polish:smoke": "node scripts/mobile-polish-smoke.js",
     "marketplace:readiness:smoke": "node scripts/marketplace-readiness-smoke.js",
@@ -570,6 +571,7 @@
           "agent.example.json",
           "marketplace-templates.json",
           "marketplace-server-certifications.json",
+          "blueprints-builtin.json",
           "compose/**/*"
         ]
       },

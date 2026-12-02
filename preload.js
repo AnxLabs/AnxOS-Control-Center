@@ -186,6 +186,27 @@ const desktopApi = {
     getSnapshot: (payload = {}) => ipcRenderer.invoke("playit:getSnapshot", payload),
   },
   // AnxNet (Phase 6): this computer's private network and server sharing.
+  // Build 219 Blueprints (src/ipc/blueprintsIpc.js). Import and export open
+  // the file dialogs in the main process; no path crosses this bridge.
+  blueprints: {
+    list: () => ipcRenderer.invoke("blueprints:list", {}),
+    get: (id) => ipcRenderer.invoke("blueprints:get", { id }),
+    plan: (payload = {}) => ipcRenderer.invoke("blueprints:plan", payload),
+    save: (blueprint) => ipcRenderer.invoke("blueprints:save", { blueprint }),
+    duplicate: (id, name) => ipcRenderer.invoke("blueprints:duplicate", { id, name }),
+    rename: (id, name) => ipcRenderer.invoke("blueprints:rename", { id, name }),
+    delete: (id) => ipcRenderer.invoke("blueprints:delete", { id }),
+    import: () => ipcRenderer.invoke("blueprints:import", {}),
+    export: (id) => ipcRenderer.invoke("blueprints:export", { id }),
+    createFromServers: (payload = {}) => ipcRenderer.invoke("blueprints:createFromServers", payload),
+    deploy: (payload = {}) => ipcRenderer.invoke("blueprints:deploy", payload),
+    listDeployments: () => ipcRenderer.invoke("blueprints:listDeployments", {}),
+    getDeployment: (deploymentId) => ipcRenderer.invoke("blueprints:getDeployment", { deploymentId }),
+    retryDeployment: (payload = {}) => ipcRenderer.invoke("blueprints:retryDeployment", payload),
+    cancelDeployment: (deploymentId) => ipcRenderer.invoke("blueprints:cancelDeployment", { deploymentId }),
+    removeDeployment: (payload = {}) => ipcRenderer.invoke("blueprints:removeDeployment", payload),
+    takeCredentials: (deploymentId) => ipcRenderer.invoke("blueprints:takeCredentials", { deploymentId }),
+  },
   anxnet: {
     status: () => ipcRenderer.invoke("anxnet:status", {}),
     createNetwork: (payload = {}) => ipcRenderer.invoke("anxnet:createNetwork", payload),

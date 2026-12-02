@@ -1,0 +1,105 @@
+[
+  {
+    "format": "anxhost.blueprint",
+    "formatVersion": 1,
+    "id": "builtin-minecraft-community",
+    "name": "Minecraft community server",
+    "description": "A Paper Minecraft server for a group of friends, with a world backup every 6 hours (12 kept).",
+    "version": "1.0.0",
+    "source": { "kind": "builtin" },
+    "services": [
+      {
+        "key": "minecraft",
+        "name": "Community Minecraft",
+        "templateId": "minecraft-paper",
+        "ports": [25565],
+        "memory": "4G",
+        "minecraftVersion": "latest",
+        "storageGb": 10,
+        "autoStart": false,
+        "backup": { "enabled": true, "type": "world", "intervalHours": 6, "keepLast": 12, "maxAgeDays": 14 }
+      }
+    ]
+  },
+  {
+    "format": "anxhost.blueprint",
+    "formatVersion": 1,
+    "id": "builtin-valheim-backups",
+    "name": "Valheim with nightly backups",
+    "description": "A Valheim dedicated server installed with SteamCMD, backed up every 24 hours (7 kept).",
+    "version": "1.0.0",
+    "source": { "kind": "builtin" },
+    "services": [
+      {
+        "key": "valheim",
+        "name": "Valheim",
+        "templateId": "valheim",
+        "ports": [2456, 2457, 2458],
+        "memory": "4G",
+        "storageGb": 5,
+        "autoStart": false,
+        "backup": { "enabled": true, "type": "full", "intervalHours": 24, "keepLast": 7, "maxAgeDays": 30 }
+      }
+    ]
+  },
+  {
+    "format": "anxhost.blueprint",
+    "formatVersion": 1,
+    "id": "builtin-monitoring-stack",
+    "name": "Monitoring stack",
+    "description": "Prometheus collects metrics and Grafana shows them. Prometheus is installed first.",
+    "version": "1.0.0",
+    "source": { "kind": "builtin" },
+    "services": [
+      {
+        "key": "prometheus",
+        "name": "Prometheus",
+        "templateId": "prometheus",
+        "ports": [9090],
+        "memory": "1G",
+        "storageGb": 5,
+        "autoStart": true
+      },
+      {
+        "key": "grafana",
+        "name": "Grafana",
+        "templateId": "grafana",
+        "dependsOn": ["prometheus"],
+        "ports": [3000],
+        "memory": "512M",
+        "storageGb": 1,
+        "autoStart": true
+      }
+    ]
+  },
+  {
+    "format": "anxhost.blueprint",
+    "formatVersion": 1,
+    "id": "builtin-website-uptime",
+    "name": "Website with uptime monitoring",
+    "description": "An Nginx website and Uptime Kuma to watch it. Nginx is installed first.",
+    "version": "1.0.0",
+    "source": { "kind": "builtin" },
+    "services": [
+      {
+        "key": "website",
+        "name": "Website",
+        "templateId": "docker-nginx",
+        "ports": [8080],
+        "memory": "512M",
+        "storageGb": 1,
+        "autoStart": true
+      },
+      {
+        "key": "uptime",
+        "name": "Uptime Kuma",
+        "templateId": "uptime-kuma",
+        "dependsOn": ["website"],
+        "ports": [3001],
+        "memory": "512M",
+        "storageGb": 1,
+        "autoStart": true
+      }
+    ]
+  }
+]

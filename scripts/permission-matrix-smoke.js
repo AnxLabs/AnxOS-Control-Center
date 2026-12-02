@@ -118,6 +118,7 @@ const serviceStubs = {
   "../services/agentControlService": makeRecordingProxy("agentControlService"),
   "../services/maintenanceService": makeRecordingProxy("maintenanceService"),
   "../services/marketplaceService": makeRecordingProxy("marketplaceService"),
+  "../services/blueprintService": makeRecordingProxy("blueprintService"),
   "../services/marketplaceInstallService": Object.assign(makeRecordingProxy("marketplaceInstallService"), {
     marketplaceInstallEvents: new EventEmitter(),
   }),
@@ -208,7 +209,7 @@ const loadedIpcModuleFiles = new Set([
   "maintenanceIpc.js", "nodesIpc.js", "networkInventoryIpc.js", "infrastructureInventoryIpc.js", "workloadIpc.js", "ownerWorkspaceIpc.js",
   "filesIpc.js", "settingsIpc.js", "sshIpc.js", "alertsIpc.js", "webhookAlertsIpc.js",
   "networkIpc.js", "telemetryIpc.js", "notificationsIpc.js", "computersIpc.js", "mobileGatewayIpc.js",
-  "aiOperationsIpc.js",
+  "aiOperationsIpc.js", "blueprintsIpc.js",
 ]);
 // accountIpc.js delegates to accountAuthIpc.registerAccountAuthIpc (which IS
 // loaded here); loading it again would double-register the account channels.
@@ -254,6 +255,7 @@ try {
   require("../src/ipc/dockerIpc").registerDockerIpc();
   require("../src/ipc/instancesIpc").registerInstancesIpc();
   require("../src/ipc/marketplaceIpc").registerMarketplaceIpc();
+  require("../src/ipc/blueprintsIpc").registerBlueprintsIpc();
   require("../src/ipc/maintenanceIpc").registerMaintenanceIpc();
   require("../src/ipc/nodesIpc").registerNodesIpc();
   require("../src/ipc/computersIpc").registerComputersIpc();
