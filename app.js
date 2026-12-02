@@ -9358,12 +9358,12 @@ function getSelectedPublicAccessProvider(snapshot = latestPublicAccessSnapshot) 
 // was shown under AnxHost Relay because this returned services[0]).
 function getSelectedPublicAccessService(snapshot = latestPublicAccessSnapshot, provider = getSelectedPublicAccessProvider(snapshot)) {
   const services = Array.isArray(snapshot?.services) ? snapshot.services : [];
-  return window.AnxPublicAccessAttribution.selectProviderService(services, provider?.id || null, selectedPublicAccessServiceId);
+  return AnxPublicAccessAttribution.selectProviderService(services, provider?.id || null, selectedPublicAccessServiceId);
 }
 
 function getPublicAccessActionDefinitions(provider = {}, service = {}) {
   const capabilities = provider.capabilities || {};
-  const playitFallback = window.AnxPublicAccessAttribution.allowsPlayitFallback(provider.id);
+  const playitFallback = AnxPublicAccessAttribution.allowsPlayitFallback(provider.id);
   const hasPublicAddress = Boolean(service.publicAddress || provider.publicAddress || (playitFallback && (latestPlayitSnapshot?.tunnelAddress || latestPlayitSnapshot?.tunnelDomain || getConfiguredPlayitAddress())));
   const hasLocalEndpoint = Boolean(service.localPort || (playitFallback && latestPlayitSnapshot?.localPort));
   const actions = [
@@ -12240,7 +12240,7 @@ function getPublicAccessProviderLabel(provider = {}) {
 
 function renderPublicAccessProviderMetricFields(provider = {}, service = {}) {
   const providerName = provider.name || "Provider";
-  const publicAddress = window.AnxPublicAccessAttribution.providerPublicAddress(provider, service) || "Unavailable";
+  const publicAddress = AnxPublicAccessAttribution.providerPublicAddress(provider, service) || "Unavailable";
   const localHost = service.localHost || service.localIp || "Unavailable";
   const localPort = service.localPort || "Unavailable";
   const protocol = service.protocol || "Unavailable";

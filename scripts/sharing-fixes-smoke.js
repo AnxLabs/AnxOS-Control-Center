@@ -228,6 +228,8 @@ function makeAppSandbox({ functions = [], optional = [], state = {}, stubs = {} 
     fields,
     setField: (name, value) => { fields[name] = value; },
     document: { querySelector: () => null, querySelectorAll: () => [] },
+    // Build 219: provider attribution is a shared module app.js uses as a global.
+    AnxPublicAccessAttribution: require(path.join(ROOT, "src", "shared", "publicAccessAttribution.js")),
     ...stubs,
   };
   vm.createContext(context);
