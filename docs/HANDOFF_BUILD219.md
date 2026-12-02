@@ -13,7 +13,7 @@ Plan: `PLANS.md` (Build 219 section). Protocol: `AGENTS.md` (ADP).
 | 219-C stage 0 (rename-redirect test) | **Prepared, not run** (`a75feb23`). Waiting for the owner's approval to create, then later delete, the disposable repository. |
 | 219-C stage 2 (production rename) | **Not in Build 219**, as planned. |
 | 219-D Infrastructure readiness | **Complete, read-only** (`4d4289fb`). No machine changed. |
-| 219-E Stabilization and RC preparation | **Local work complete.** Version 219, release notes, known limitations and docs (`7147981a`); gate passed (below). Stopped at the signed RC1 approval gate. |
+| 219-E Stabilization and RC preparation | **Local work complete.** Version 219, release notes, known limitations and docs (`7147981a`); gate passed (below). Signed RC1 built (run 46831189524, `5f10940e`); waiting for permission to install it. |
 
 ## Repository
 
@@ -126,6 +126,44 @@ suites that use their own config folder call `isolateLocalAgentDiscovery`, and
 `test-helpers/forbid-real-local-agent.js` refuses and reports any connection
 to that port. Covered by `local-agent-isolation-smoke` L1–L4 (L3 fails on the
 old helper). See the 2026-12-02 entry in `AGENTS.md`.
+
+## RC1 (signed): run 46831189524, commit `5f10940e`
+
+The owner approved the push and RC1 on 2026-12-02. `dev` was fast-forwarded
+`9bf3c00f..5f10940e` (12 commits) and built by `windows-release.yml`
+(workflow_dispatch; publish skipped, nothing released). All jobs green:
+static validation, RC validation (452/452 on Linux), Windows (signed), Linux.
+
+| Artifact | SHA-256 |
+| --- | --- |
+| `AnxOS-Control-Center-Setup-2.0-build219.exe` (441,650,016 bytes) | `f78bd180c319e8623bfea515ced161d586f594e7f0fab92e6eaf2877c0fd7784` |
+| `AnxOS-Control-Center-2.0-build219-portable.exe` (439,906,128 bytes) | `364f01e0fb9fab6b156e0d3426d2139393af2c106b6a90fd0e11d0749553f5f8` |
+| `AnxOS-Control-Center-2.0-build219.deb` | `54a22ebc4e1c81b1e15453cbd25257e019c59fee84a6ca67ada019f5103db078` |
+| `AnxOS-Control-Center-2.0-build219.AppImage` | `d1b697e1e84294d784c9e24e155866826cfdb9c9134db09abb6ecd82e1be5f02` |
+| `AnxOS-Agent-2.0-build219.deb` | `ffee555d838b5041569d372004713f0b7813f245ee40868bed3943ac0ee005e6` |
+| `latest.yml` | `fd193d0d823c1f35925a65904d28b10c9644493a0dbb86a8b038fb1453ae34e2` |
+
+- Setup and portable: Authenticode Valid, timestamped. The subject is
+  `CN=Anjo ROSIMO, O=Anjo ROSIMO`. The issuer is **Microsoft ID Verified CS EOC
+  CA 04**; Build 218 had CA 03. Trusted Signing rotated its intermediate. The
+  updater (`installerSignature.js`) and Setup's engine check (`engine.rs`) pin
+  the CN and the issuer prefix "Microsoft ID Verified CS", so CA 04 passes
+  both.
+- CI verified the embedded engine's signature (engine SHA-256 starts
+  `23764d7643eedd8b`, not Build 218's engine).
+- Setup is 66,960 bytes larger than Build 218's (no packaging jump).
+- `latest.yml` describes Setup (SHA-512, size 441,650,016).
+- Agent package against published Build 218 (WSL Ubuntu 24.04, `dpkg-deb`):
+  - Byte-identical: `postinst`, `prerm`, `postrm`, the systemd unit, the
+    sudoers rule, `agent.env.example`, `/usr/bin/anxos-agent` and the bundled
+    Node runtime.
+  - `update-helper` changed (the dual-name change, 47 lines).
+  - 5 new files: the Blueprint modules, `publicAccessAttribution.js` and
+    `releaseRepository.js`.
+  - No CR byte in any text file.
+  - `agent-release.json` reports `2.0-build219` from `5f10940e` with a clean
+    tree.
+- Downloaded to `%LOCALAPPDATA%\AnxHost-RC\build219-rc1-run46831189524`.
 
 ## Deferred, honestly
 
