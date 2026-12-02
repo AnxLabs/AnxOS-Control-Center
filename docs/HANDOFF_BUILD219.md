@@ -117,17 +117,15 @@ Fixes the gate found, each a local checkpoint commit:
   waits for the button to be enabled and asserts that it was. No other
   assertion changed.
 
-**Existing leak (not caused by 219):** the developer's real Local Agent
-(127.0.0.1:47131) refused 148 requests during the 219 runs. Every one came
-while `node:lifecycle`, `device-architecture`, `multi-node:fleet`,
-`workload:transfer`, `node:connection-workflow`, `security:backup` or
-`local-agent:pairing` was running. They come in `stats` / `instances` /
-`dependencies/check` triples, which is Local Agent discovery. The same log
-shows 149, 212 and 93 refused requests on the Build 216, 217 and 218
-validation days. Build 219 does not change `nodeService`, `agentClient` or
-those smokes. The token stopped every request, and nothing was changed on the
-real Agent. This is recorded for a separate fix, as the 2026-11-14 lesson
-requires.
+**Smoke leak to the real Local Agent (existed before 219, fixed here):** the
+developer's real Local Agent (127.0.0.1:47131) refused 148 requests during the
+219 runs, and 149, 212 and 93 on the Build 216, 217 and 218 validation days.
+They all came from seven node and fleet smokes, through `saveNode`'s Local
+Agent discovery. `pinAgentRoots` now isolates discovery by default, the four
+suites that use their own config folder call `isolateLocalAgentDiscovery`, and
+`test-helpers/forbid-real-local-agent.js` refuses and reports any connection
+to that port. Covered by `local-agent-isolation-smoke` L1–L4 (L3 fails on the
+old helper). See the 2026-12-02 entry in `AGENTS.md`.
 
 ## Deferred, honestly
 
@@ -136,5 +134,3 @@ requires.
 - Multi-computer Blueprints and keeping servers in sync with an edited
   Blueprint (Build 220 fleet work, not started).
 - Release scripts and workflows move to the new Releases name at stage 2.
-- Smoke isolation: seven existing node and fleet smokes still reach the real
-  Local Agent through discovery (see 219-E validation).

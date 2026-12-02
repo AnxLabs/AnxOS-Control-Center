@@ -95,6 +95,7 @@ async function main() {
   const temp = await fs.mkdtemp(path.join(os.tmpdir(), "anx-device-architecture-"));
   process.env.ANXHUB_CONFIG_DIR = path.join(temp, "config");
   await fs.mkdir(process.env.ANXHUB_CONFIG_DIR, { recursive: true });
+  require("../test-helpers/pin-agent-roots").isolateLocalAgentDiscovery(process.env.ANXHUB_CONFIG_DIR);
   const first = await startAgent(temp, "debian-owner");
   const second = await startAgent(temp, "windows-future");
   try {

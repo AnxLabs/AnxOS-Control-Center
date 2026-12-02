@@ -7,6 +7,7 @@ const path = require("path");
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), "anxhub-security-backup-"));
 process.env.ANXHUB_CONFIG_DIR = path.join(root, "config");
+require("../test-helpers/pin-agent-roots").isolateLocalAgentDiscovery(process.env.ANXHUB_CONFIG_DIR);
 process.env.AGENT_INSTANCE_ROOT = path.join(root, "instances");
 process.env.AGENT_BACKUP_ROOT = path.join(root, "backups");
 

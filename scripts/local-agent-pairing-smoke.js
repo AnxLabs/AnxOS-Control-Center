@@ -6,6 +6,7 @@ const path = require("path");
 async function main() {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "anxos-local-pairing-"));
   process.env.ANXHUB_CONFIG_DIR = path.join(root, "config");
+  require("../test-helpers/pin-agent-roots").isolateLocalAgentDiscovery(process.env.ANXHUB_CONFIG_DIR);
   process.env.ANXOS_LOG_DIR = path.join(root, "logs");
   try {
     const pairing = require("../src/services/localAgentPairingService");

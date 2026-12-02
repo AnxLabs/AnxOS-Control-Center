@@ -38,6 +38,7 @@ assert(!appJs.includes("confirm("), "Node workflow must not use browser confirm.
 
 const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "anx-node-workflow-"));
 process.env.ANXHUB_CONFIG_DIR = tempDir;
+require("../test-helpers/pin-agent-roots").isolateLocalAgentDiscovery(tempDir);
 
 const nodeService = require("../src/services/nodeService");
 const { saveNode, testNodeConnectionPayload } = nodeService;

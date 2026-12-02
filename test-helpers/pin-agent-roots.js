@@ -11,6 +11,13 @@
 // every real-install harness reached the developer's real Local Agent (its
 // token refused them: 3 "authorization failed" lines per run). With this
 // option the temp config points discovery at a port nothing listens on.
+//
+// Build 219: isolation is now the default. Seven hermetic smokes that never
+// opted in still reached the real Agent through saveNode (2-10 refused
+// requests each, every validation run since Build 216). Pass
+// { isolateLocalAgent: false } only for a harness that must find a real
+// Local Agent. Suites that set ANXHUB_CONFIG_DIR themselves call
+// isolateLocalAgentDiscovery(configDir) after choosing the folder.
 const fs = require("fs");
 const os = require("os");
 const path = require("path");
@@ -27,18 +34,23 @@ function closedLoopbackPort() {
   return 9;
 }
 
+// Point Local Agent discovery for this config folder at a closed port,
+// unless the folder already names one (a suite's own fake Agent).
+function isolateLocalAgentDiscovery(configDir = process.env.ANXHUB_CONFIG_DIR) {
+  if (!configDir) throw new Error("isolateLocalAgentDiscovery needs a config folder.");
+  fs.mkdirSync(configDir, { recursive: true });
+  const runtimePath = path.join(configDir, "agent-runtime.json");
+  if (fs.existsSync(runtimePath)) return runtimePath;
+  const { saveAgentRuntimeConfig } = require("../src/shared/agentRuntimeConfigStore");
+  saveAgentRuntimeConfig(runtimePath, { port: closedLoopbackPort() });
+  return runtimePath;
+}
+
 function pinAgentRoots(prefix = "anx-smoke-roots-", options = {}) {
   const smokeRoot = fs.mkdtempSync(path.join(os.tmpdir(), prefix));
   process.env.ANXHUB_CONFIG_DIR = process.env.ANXHUB_CONFIG_DIR || path.join(smokeRoot, "config");
   process.env.AGENT_INSTANCE_ROOT = path.join(smokeRoot, "instances");
-  if (options.isolateLocalAgent) {
-    fs.mkdirSync(process.env.ANXHUB_CONFIG_DIR, { recursive: true });
-    const runtimePath = path.join(process.env.ANXHUB_CONFIG_DIR, "agent-runtime.json");
-    if (!fs.existsSync(runtimePath)) {
-      const { saveAgentRuntimeConfig } = require("../src/shared/agentRuntimeConfigStore");
-      saveAgentRuntimeConfig(runtimePath, { port: closedLoopbackPort() });
-    }
-  }
+  if (options.isolateLocalAgent !== false) isolateLocalAgentDiscovery(process.env.ANXHUB_CONFIG_DIR);
   const jobLifecycle = require("../src/shared/instances/jobLifecycle");
   jobLifecycle.configureJobLifecycle({ getRoot: () => path.join(process.env.AGENT_INSTANCE_ROOT, "jobs") });
   let cleaned = false;
@@ -50,4 +62,4 @@ function pinAgentRoots(prefix = "anx-smoke-roots-", options = {}) {
   return smokeRoot;
 }
 
-module.exports = { pinAgentRoots };
+module.exports = { pinAgentRoots, isolateLocalAgentDiscovery };

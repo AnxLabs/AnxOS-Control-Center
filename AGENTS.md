@@ -1493,6 +1493,35 @@ Use this section to accumulate verified project knowledge over time. Add entries
   close-and-reopen cycle, not only startup; fixing one bug (the close
   handler) can expose the next one in the same flow.
 
+### 2026-12-02 — Seven hermetic smokes still reached the real Local Agent
+
+- **Problem:** During Build 219's `rc:validate`, the developer's real Local
+  Agent refused 148 requests. The same log showed 149, 212 and 93 on the
+  Build 216, 217 and 218 validation days. Every one came from seven node and
+  fleet smokes (`node:lifecycle`, `device-architecture`, `multi-node:fleet`,
+  `workload:transfer`, `node:connection-workflow`, `security:backup`,
+  `local-agent:pairing`).
+- **Cause:** `nodeService.saveNode` returns `listNodes()` with Local Agent
+  discovery on, which probes the port in the config folder's
+  `agent-runtime.json`. With no such file, it probes 47131. Build 214 fixed
+  this only as an opt-in (`pinAgentRoots(..., { isolateLocalAgent: true })`),
+  and only the five real-install harnesses opted in. Four of the seven suites
+  did not use `pinAgentRoots` at all. The 2026-11-14 measurement covered the
+  Agent-facing scripts of that day, so nothing caught the gap later.
+- **Resolution:** `pinAgentRoots` now isolates discovery by default (opt out
+  with `isolateLocalAgent: false`). Suites that choose their own config
+  folder call `isolateLocalAgentDiscovery(configDir)`.
+  `test-helpers/forbid-real-local-agent.js` is a `node -r` preload: it refuses
+  connections to 127.0.0.1:47131 and fails the process at exit. It also works
+  on CI, where no Agent runs. `local-agent-isolation-smoke` L1–L4 cover it. L3
+  fails on the opt-in helper with 4 refused connections. All 52 suites that
+  use the helper passed with the guard preloaded, and the real Agent logged 0
+  new refusals.
+- **Lesson:** Test isolation must be the default, not an option each new
+  suite has to remember. Prove it with a guard that blocks the real endpoint
+  and fails the run, not by counting the real service's log once, which
+  misses CI and every suite added afterwards.
+
 ## Future Improvements
 
 Keep optional ideas separate from active work. An item in this list is not authorization to implement it.
