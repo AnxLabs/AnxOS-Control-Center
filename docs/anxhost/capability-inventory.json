@@ -2,6 +2,214 @@
  "generatedFrom": "scripts/anxhost-capability-inventory.js",
  "rows": [
   {
+   "id": "CAP-BLUEPRINT-ACT-blueprint-action",
+   "kind": "action",
+   "area": "page:blueprints",
+   "hook": "data-blueprint-action=*",
+   "wave": "219-A2",
+   "destination": "Blueprints"
+  },
+  {
+   "id": "CAP-BLUEPRINT-CTL-blueprints-import",
+   "kind": "control",
+   "area": "page:blueprints",
+   "hook": "data-blueprints-import",
+   "wave": "219-A2",
+   "destination": "Blueprints"
+  },
+  {
+   "id": "CAP-BLUEPRINT-CTL-blueprints-new",
+   "kind": "control",
+   "area": "page:blueprints",
+   "hook": "data-blueprints-new",
+   "wave": "219-A2",
+   "destination": "Blueprints"
+  },
+  {
+   "id": "CAP-BLUEPRINT-CTL-blueprints-save-servers",
+   "kind": "control",
+   "area": "page:blueprints",
+   "hook": "data-blueprints-save-servers",
+   "wave": "219-A2",
+   "destination": "Blueprints"
+  },
+  {
+   "id": "CAP-BLUEPRINT-DLG-fn-opendialog",
+   "kind": "dialog",
+   "area": "page:blueprints",
+   "hook": "fn:openDialog",
+   "wave": "219-A2",
+   "destination": "Blueprints"
+  },
+  {
+   "id": "CAP-BLUEPRINT-IPC-blueprints-canceldeployment",
+   "kind": "ipc",
+   "area": "page:blueprints",
+   "hook": "api.blueprints.cancelDeployment",
+   "wave": "219-A2",
+   "destination": "Blueprints"
+  },
+  {
+   "id": "CAP-BLUEPRINT-IPC-blueprints-createfromservers",
+   "kind": "ipc",
+   "area": "page:blueprints",
+   "hook": "api.blueprints.createFromServers",
+   "wave": "219-A2",
+   "destination": "Blueprints"
+  },
+  {
+   "id": "CAP-BLUEPRINT-IPC-blueprints-delete",
+   "kind": "ipc",
+   "area": "page:blueprints",
+   "hook": "api.blueprints.delete",
+   "wave": "219-A2",
+   "destination": "Blueprints"
+  },
+  {
+   "id": "CAP-BLUEPRINT-IPC-blueprints-deploy",
+   "kind": "ipc",
+   "area": "page:blueprints",
+   "hook": "api.blueprints.deploy",
+   "wave": "219-A2",
+   "destination": "Blueprints"
+  },
+  {
+   "id": "CAP-BLUEPRINT-IPC-blueprints-duplicate",
+   "kind": "ipc",
+   "area": "page:blueprints",
+   "hook": "api.blueprints.duplicate",
+   "wave": "219-A2",
+   "destination": "Blueprints"
+  },
+  {
+   "id": "CAP-BLUEPRINT-IPC-blueprints-export",
+   "kind": "ipc",
+   "area": "page:blueprints",
+   "hook": "api.blueprints.export",
+   "wave": "219-A2",
+   "destination": "Blueprints"
+  },
+  {
+   "id": "CAP-BLUEPRINT-IPC-blueprints-get",
+   "kind": "ipc",
+   "area": "page:blueprints",
+   "hook": "api.blueprints.get",
+   "wave": "219-A2",
+   "destination": "Blueprints"
+  },
+  {
+   "id": "CAP-BLUEPRINT-IPC-blueprints-getdeployment",
+   "kind": "ipc",
+   "area": "page:blueprints",
+   "hook": "api.blueprints.getDeployment",
+   "wave": "219-A2",
+   "destination": "Blueprints"
+  },
+  {
+   "id": "CAP-BLUEPRINT-IPC-blueprints-import",
+   "kind": "ipc",
+   "area": "page:blueprints",
+   "hook": "api.blueprints.import",
+   "wave": "219-A2",
+   "destination": "Blueprints"
+  },
+  {
+   "id": "CAP-BLUEPRINT-IPC-blueprints-list",
+   "kind": "ipc",
+   "area": "page:blueprints",
+   "hook": "api.blueprints.list",
+   "wave": "219-A2",
+   "destination": "Blueprints"
+  },
+  {
+   "id": "CAP-BLUEPRINT-IPC-blueprints-listdeployments",
+   "kind": "ipc",
+   "area": "page:blueprints",
+   "hook": "api.blueprints.listDeployments",
+   "wave": "219-A2",
+   "destination": "Blueprints"
+  },
+  {
+   "id": "CAP-BLUEPRINT-IPC-blueprints-plan",
+   "kind": "ipc",
+   "area": "page:blueprints",
+   "hook": "api.blueprints.plan",
+   "wave": "219-A2",
+   "destination": "Blueprints"
+  },
+  {
+   "id": "CAP-BLUEPRINT-IPC-blueprints-removedeployment",
+   "kind": "ipc",
+   "area": "page:blueprints",
+   "hook": "api.blueprints.removeDeployment",
+   "wave": "219-A2",
+   "destination": "Blueprints"
+  },
+  {
+   "id": "CAP-BLUEPRINT-IPC-blueprints-rename",
+   "kind": "ipc",
+   "area": "page:blueprints",
+   "hook": "api.blueprints.rename",
+   "wave": "219-A2",
+   "destination": "Blueprints"
+  },
+  {
+   "id": "CAP-BLUEPRINT-IPC-blueprints-retrydeployment",
+   "kind": "ipc",
+   "area": "page:blueprints",
+   "hook": "api.blueprints.retryDeployment",
+   "wave": "219-A2",
+   "destination": "Blueprints"
+  },
+  {
+   "id": "CAP-BLUEPRINT-IPC-blueprints-save",
+   "kind": "ipc",
+   "area": "page:blueprints",
+   "hook": "api.blueprints.save",
+   "wave": "219-A2",
+   "destination": "Blueprints"
+  },
+  {
+   "id": "CAP-BLUEPRINT-IPC-blueprints-takecredentials",
+   "kind": "ipc",
+   "area": "page:blueprints",
+   "hook": "api.blueprints.takeCredentials",
+   "wave": "219-A2",
+   "destination": "Blueprints"
+  },
+  {
+   "id": "CAP-BLUEPRINT-PAGE-page-blueprints",
+   "kind": "page",
+   "area": "page:blueprints",
+   "hook": "data-page=blueprints",
+   "wave": "219-A2",
+   "destination": "Blueprints"
+  },
+  {
+   "id": "CAP-BLUEPRINT-TAB-blueprints-tab",
+   "kind": "tab",
+   "area": "page:blueprints",
+   "hook": "data-blueprints-tab=*",
+   "wave": "219-A2",
+   "destination": "Blueprints"
+  },
+  {
+   "id": "CAP-BLUEPRINT-TAB-blueprints-tab-deployments",
+   "kind": "tab",
+   "area": "page:blueprints",
+   "hook": "data-blueprints-tab=deployments",
+   "wave": "219-A2",
+   "destination": "Blueprints"
+  },
+  {
+   "id": "CAP-BLUEPRINT-TAB-blueprints-tab-library",
+   "kind": "tab",
+   "area": "page:blueprints",
+   "hook": "data-blueprints-tab=library",
+   "wave": "219-A2",
+   "destination": "Blueprints"
+  },
+  {
    "id": "CAP-ASSIST-CTL-assistant-ask",
    "kind": "control",
    "area": "region:assistant-panel",
@@ -686,6 +894,14 @@
    "kind": "nav",
    "area": "region:sidebar",
    "hook": "data-page-target=backups",
+   "wave": "A1",
+   "destination": "Shell › Sidebar (new information architecture)"
+  },
+  {
+   "id": "CAP-NAV-NAV-page-target-blueprints",
+   "kind": "nav",
+   "area": "region:sidebar",
+   "hook": "data-page-target=blueprints",
    "wave": "A1",
    "destination": "Shell › Sidebar (new information architecture)"
   },

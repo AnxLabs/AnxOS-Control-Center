@@ -38,7 +38,7 @@ const { selector } = require("../test-helpers/testid-convention");
 
 const root = path.resolve(__dirname, "..");
 const EXPECTED_GROUPS = {
-  run: ["dashboard", "instances", "marketplace"],
+  run: ["dashboard", "instances", "marketplace", "blueprints"],
   infrastructure: ["nodes", "docker", "playit"],
   tools: ["files", "ssh", "backups"],
   footer: ["notifications", "security", "settings"],

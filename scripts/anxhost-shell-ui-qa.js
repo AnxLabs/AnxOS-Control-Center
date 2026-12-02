@@ -46,7 +46,7 @@ const check = (id, ok, message) => {
 };
 
 const SIDEBAR = [
-  { group: "run", pages: ["dashboard", "instances", "marketplace"] },
+  { group: "run", pages: ["dashboard", "instances", "marketplace", "blueprints"] },
   { group: "infrastructure", pages: ["nodes", "docker", "playit"] },
   { group: "tools", pages: ["files", "ssh", "backups"] },
   { group: "footer", pages: ["notifications", "security", "settings"] },
@@ -148,7 +148,7 @@ async function run() {
     })));
     check("S2", JSON.stringify(ia.map(({ group, pages }) => ({ group, pages }))) === JSON.stringify(SIDEBAR), `groups ${ia.map((g) => `${g.group}[${g.pages.join(",")}]`).join(" ")}`);
     check("S2", ia.slice(0, 3).map((g) => g.heading).join("/") === "Run/Infrastructure/Tools", `headings ${ia.map((g) => g.heading).join(" / ")}`);
-    check("S2", JSON.stringify(ia.flatMap((g) => g.labels)) === JSON.stringify(["Home", "My Servers", "Add Server", "Computers", "Docker", "Network", "Files", "Terminal", "Backups", "Activity", "Security", "Settings"]), `labels ${ia.flatMap((g) => g.labels).join(", ")}`);
+    check("S2", JSON.stringify(ia.flatMap((g) => g.labels)) === JSON.stringify(["Home", "My Servers", "Add Server", "Blueprints", "Computers", "Docker", "Network", "Files", "Terminal", "Backups", "Activity", "Security", "Settings"]), `labels ${ia.flatMap((g) => g.labels).join(", ")}`);
     check("S2", ia.find((g) => g.group === "footer")?.hasOwner === true, "Anx Workspace entry sits in the footer group");
     const switcher = await page.evaluate(() => {
       const button = document.querySelector('[data-testid="shell-computer-switcher"]');
@@ -156,9 +156,9 @@ async function run() {
     });
     check("S2", switcher, "computer switcher is visible at the bottom of the sidebar");
 
-    // ------------------------------------------------------------ S3 all 18 pages
+    // ------------------------------------------------------------ S3 all 19 pages (Blueprints added in Build 219)
     const allPages = await page.evaluate(() => [...document.querySelectorAll("section.page[data-page]")].map((el) => el.dataset.page));
-    check("S3", allPages.length === 18 && !allPages.includes("amp") && !allPages.includes("coolpals"), `${allPages.length} pages in the DOM (amp and coolpals retired)`);
+    check("S3", allPages.length === 19 && !allPages.includes("amp") && !allPages.includes("coolpals"), `${allPages.length} pages in the DOM (amp and coolpals retired)`);
     const reached = [];
     for (const { pages } of SIDEBAR) {
       for (const target of pages) {
@@ -196,7 +196,7 @@ async function run() {
       if (ok) reached.push(tabPage);
       check("S3", ok, `${tabPage}: tab on ${parent} opens it (active=${state.active}, ${parent} highlighted=${state.highlighted}, tab marked=${state.tabActive})`);
     }
-    check("S3", reached.length === 17, `${reached.length}/17 regular pages reachable from the sidebar and tabs`);
+    check("S3", reached.length === 18, `${reached.length}/18 regular pages reachable from the sidebar and tabs`);
     const ownerGate = await page.evaluate(() => {
       const toggle = document.querySelector("[data-owner-workspace-toggle]");
       window.showPage("owner-workspace");
@@ -248,7 +248,7 @@ async function run() {
         };
       });
       check("S4", rail.mode === "rail" && rail.width === 64, `${viewport}: icon rail, ${rail.width} px`);
-      check("S4", rail.allVisible && rail.noScroll && rail.switcherVisible, `${viewport}: all 12 entries and the computer switcher visible without scrolling`);
+      check("S4", rail.allVisible && rail.noScroll && rail.switcherVisible, `${viewport}: all 13 entries and the computer switcher visible without scrolling`);
       check("S4", rail.tooltips, `${viewport}: every rail entry has a tooltip`);
       check("S4", rail.mainLeft === 64 && rail.mainWidth >= w - 64 - 1 && rail.headingTop !== null && rail.headingTop < 160 && !rail.overflowX, `${viewport}: page content starts at the top (h1 at ${rail.headingTop} px), ${rail.mainWidth} px wide, no horizontal overflow`);
     }
@@ -264,7 +264,7 @@ async function run() {
       focusInSidebar: Boolean(document.activeElement?.closest("[data-sidebar]")),
     }));
     const overlayFit = await page.evaluate(sidebarFits);
-    check("S4", overlayFit.fits && overlayFit.count === 12, `900x640 overlay: all ${overlayFit.count} entries and the switcher fit without scrolling`);
+    check("S4", overlayFit.fits && overlayFit.count === 13, `900x640 overlay: all ${overlayFit.count} entries and the switcher fit without scrolling`);
     check("S4", overlay.mode === "overlay" && overlay.width === 240 && overlay.mainLeft === 64 && overlay.focusInSidebar, `900x640 Ctrl+B opens the overlay sidebar (${overlay.width} px over the page, page stays at ${overlay.mainLeft} px, focus moved in)`);
     await shot(page, "a1-900-overlay");
     await page.keyboard.press("Escape");

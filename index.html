@@ -24,6 +24,7 @@
     <link rel="stylesheet" href="src/renderer/anxhost/network.css">
     <link rel="stylesheet" href="src/renderer/anxhost/tools.css">
     <link rel="stylesheet" href="src/renderer/anxhost/account.css">
+    <link rel="stylesheet" href="src/renderer/anxhost/blueprints.css">
   </head>
   <body>
     <section class="startup-screen" data-startup-screen data-testid="shell-startup" aria-label="AnxHost Control Center startup">
@@ -370,6 +371,17 @@
               </svg>
             </span>
             <span class="nav-item__label" data-nav-label>Add Server</span>
+          </button>
+          <button class="nav-item" type="button" data-page-target="blueprints" data-page-label="Blueprints" data-nav-description="Set up several servers together" data-tooltip="Blueprints" aria-label="Blueprints">
+            <span class="nav-item__icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24">
+                <rect x="4" y="4" width="7" height="7" rx="1.5"></rect>
+                <rect x="13" y="13" width="7" height="7" rx="1.5"></rect>
+                <path d="M7.5 11v3.5a2 2 0 0 0 2 2H13"></path>
+                <path d="M16.5 13V9.5a2 2 0 0 0-2-2H11"></path>
+              </svg>
+            </span>
+            <span class="nav-item__label" data-nav-label>Blueprints</span>
           </button>
           <button class="nav-item" type="button" data-page-target="ssh" data-page-label="SSH" data-nav-description="SSH sessions and server consoles" data-tooltip="Terminal" aria-label="Terminal">
             <span class="nav-item__icon" aria-hidden="true">
@@ -3028,6 +3040,26 @@
               </div>
             </aside>
           </section>
+        </section>
+
+        <section class="page" data-page="blueprints" aria-labelledby="blueprints-title">
+          <header class="page-header">
+            <div>
+              <p class="eyebrow">Run</p>
+              <h1 id="blueprints-title">Blueprints</h1>
+              <p class="lede">Set up several servers and services together from one reviewed plan, on one computer.</p>
+            </div>
+            <div class="page-header__actions settings-actions">
+              <button class="inline-action inline-action--primary" type="button" data-blueprints-new>New Blueprint</button>
+              <button class="inline-action" type="button" data-blueprints-save-servers>Save servers as a Blueprint</button>
+              <button class="inline-action" type="button" data-blueprints-import>Import…</button>
+            </div>
+          </header>
+          <div class="ahx-tabs blueprints-tabs" role="tablist" aria-label="Blueprints">
+            <button class="ahx-tab" type="button" role="tab" data-blueprints-tab="library" aria-selected="true">Library</button>
+            <button class="ahx-tab" type="button" role="tab" data-blueprints-tab="deployments" aria-selected="false">Deployments <span class="ahx-badge" data-blueprints-deployment-count hidden></span></button>
+          </div>
+          <div class="blueprints-content" data-blueprints-content role="tabpanel" aria-live="polite"></div>
         </section>
 
         <section class="page" data-page="backups">
@@ -5896,5 +5928,6 @@
     <script src="src/renderer/phoneAccessPanel.js"></script>
     <script src="src/renderer/assistantPanel.js"></script>
     <script src="src/renderer/addStorageDialog.js"></script>
+    <script src="src/renderer/blueprintsPage.js"></script>
   </body>
 </html>

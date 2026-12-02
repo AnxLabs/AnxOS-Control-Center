@@ -877,6 +877,13 @@
     min-height: 40px;
     margin-top: var(--ahx-space-1);
   }
+
+  /* The icon rail too: with 13 entries (Blueprints, Build 219) its 34 px
+     items overflowed a 640 px window by 20 px. */
+  :root[data-shell="ahx"] .app-workspace[data-sidebar-mode="rail"] .nav-item {
+    height: var(--ahx-control-height-sm);
+    min-height: var(--ahx-control-height-sm);
+  }
 }
 
 /* ---------------------------------------------------------------- page host */

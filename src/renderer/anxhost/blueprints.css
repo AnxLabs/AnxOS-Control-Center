@@ -1,0 +1,299 @@
+/* AnxHost CC Blueprints page and dialogs (Build 219).
+ *
+ * Same rules as the other AnxHost files: :root[data-shell="ahx"] first,
+ * --ahx-* tokens only, no :is() lists. Cards, tabs, banners, steps and the
+ * wizard stepper come from patterns.css; this file only lays them out.
+ */
+
+:root[data-shell="ahx"] .blueprints-tabs {
+  margin-bottom: var(--ahx-space-4);
+}
+
+:root[data-shell="ahx"] .blueprints-content {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ahx-space-6);
+  min-width: 0;
+}
+
+:root[data-shell="ahx"] .blueprints-intro,
+:root[data-shell="ahx"] .blueprints-muted {
+  margin: 0;
+  color: var(--ahx-text-secondary);
+  font-size: var(--ahx-text-sm);
+}
+
+:root[data-shell="ahx"] .blueprints-intro {
+  max-width: 72ch;
+}
+
+:root[data-shell="ahx"] .blueprints-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ahx-space-3);
+}
+
+:root[data-shell="ahx"] .blueprints-section h2 {
+  margin: 0;
+  font-size: var(--ahx-text-lg);
+}
+
+/* Cards size from the container, not the viewport (the sidebar takes part
+ * of the width). */
+:root[data-shell="ahx"] .blueprints-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr));
+  gap: var(--ahx-space-4);
+}
+
+:root[data-shell="ahx"] .blueprint-card,
+:root[data-shell="ahx"] .blueprint-deployment {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ahx-space-3);
+  min-width: 0;
+  padding: var(--ahx-space-4);
+}
+
+:root[data-shell="ahx"] .blueprint-card__header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ahx-space-2);
+}
+
+:root[data-shell="ahx"] .blueprint-card__title {
+  margin: 0;
+  font-size: var(--ahx-text-md);
+  overflow-wrap: anywhere;
+}
+
+:root[data-shell="ahx"] .blueprint-card__description {
+  margin: 0;
+  color: var(--ahx-text-secondary);
+  font-size: var(--ahx-text-sm);
+}
+
+:root[data-shell="ahx"] .blueprint-card__services {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ahx-space-1);
+  margin: 0;
+  padding-left: var(--ahx-space-5);
+  font-size: var(--ahx-text-sm);
+}
+
+:root[data-shell="ahx"] .blueprint-card__facts {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: var(--ahx-space-1) var(--ahx-space-3);
+  margin: 0;
+  font-size: var(--ahx-text-sm);
+}
+
+:root[data-shell="ahx"] .blueprint-card__facts dt {
+  color: var(--ahx-text-muted);
+}
+
+:root[data-shell="ahx"] .blueprint-card__facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+/* Actions wrap instead of being cut off by the card. */
+:root[data-shell="ahx"] .blueprint-card__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ahx-space-2);
+  margin-top: auto;
+}
+
+:root[data-shell="ahx"] .blueprint-card--unavailable {
+  border-style: dashed;
+}
+
+:root[data-shell="ahx"] .blueprint-deployments {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ahx-space-4);
+}
+
+:root[data-shell="ahx"] .blueprint-deployment__services {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ahx-space-3);
+}
+
+:root[data-shell="ahx"] .blueprint-deployment__service {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--ahx-space-1);
+}
+
+:root[data-shell="ahx"] .blueprint-deployment__service-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ahx-space-2);
+}
+
+:root[data-shell="ahx"] .blueprint-deployment__error {
+  margin: 0;
+  color: var(--ahx-danger);
+  font-size: var(--ahx-text-sm);
+}
+
+:root[data-shell="ahx"] .blueprint-deployment__log ol {
+  margin: var(--ahx-space-2) 0 0;
+  padding-left: var(--ahx-space-5);
+  color: var(--ahx-text-secondary);
+  font-size: var(--ahx-text-xs);
+}
+
+/* ---------------------------------------------------------------- dialogs */
+:root[data-shell="ahx"] .blueprint-dialog--wide {
+  width: min(760px, calc(100vw - 2 * var(--ahx-space-6)));
+}
+
+:root[data-shell="ahx"] .blueprint-dialog__body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ahx-space-3);
+  min-height: 0;
+  overflow: auto;
+}
+
+:root[data-shell="ahx"] .blueprint-dialog__body h3 {
+  margin: var(--ahx-space-2) 0 0;
+  font-size: var(--ahx-text-sm);
+}
+
+:root[data-shell="ahx"] .blueprint-dialog__footer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ahx-space-2);
+}
+
+:root[data-shell="ahx"] .blueprint-dialog__errors:empty {
+  display: none;
+}
+
+:root[data-shell="ahx"] .blueprint-dialog__errors ul {
+  margin: 0;
+  padding-left: var(--ahx-space-5);
+}
+
+:root[data-shell="ahx"] .blueprint-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ahx-space-1);
+}
+
+:root[data-shell="ahx"] .blueprint-editor__services {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ahx-space-3);
+}
+
+:root[data-shell="ahx"] .blueprint-editor__service {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ahx-space-3);
+  margin: 0;
+  padding: var(--ahx-space-3) var(--ahx-space-4);
+  border: var(--ahx-border-width) solid var(--ahx-border-subtle);
+  border-radius: var(--ahx-radius-lg);
+  background: var(--ahx-surface-1);
+}
+
+:root[data-shell="ahx"] .blueprint-editor__service legend {
+  padding: 0 var(--ahx-space-1);
+  font-weight: var(--ahx-weight-semibold);
+}
+
+:root[data-shell="ahx"] .blueprint-editor__deps,
+:root[data-shell="ahx"] .blueprint-editor__add {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ahx-space-2);
+}
+
+:root[data-shell="ahx"] .blueprint-editor__backup {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 160px), 1fr));
+  align-items: end;
+  gap: var(--ahx-space-2);
+}
+
+:root[data-shell="ahx"] .blueprint-save__servers,
+:root[data-shell="ahx"] .blueprint-wizard__computers {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ahx-space-2);
+}
+
+:root[data-shell="ahx"] .blueprint-wizard__computer {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 0 var(--ahx-space-2);
+  padding: var(--ahx-space-2) var(--ahx-space-3);
+  border: var(--ahx-border-width) solid var(--ahx-border-subtle);
+  border-radius: var(--ahx-radius-md);
+  cursor: pointer;
+}
+
+:root[data-shell="ahx"] .blueprint-wizard__computer .blueprints-muted {
+  grid-column: 2;
+}
+
+:root[data-shell="ahx"] .blueprint-wizard__steps {
+  margin-top: var(--ahx-space-3);
+}
+
+:root[data-shell="ahx"] .blueprint-wizard__plan-steps ul,
+:root[data-shell="ahx"] .blueprint-wizard__interruptions {
+  margin: var(--ahx-space-1) 0 0;
+  padding-left: var(--ahx-space-5);
+  color: var(--ahx-text-secondary);
+  font-size: var(--ahx-text-sm);
+}
+
+:root[data-shell="ahx"] .blueprint-findings h3 {
+  margin: 0 0 var(--ahx-space-1);
+}
+
+:root[data-shell="ahx"] .blueprint-findings ul {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ahx-space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+:root[data-shell="ahx"] .blueprint-finding {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: var(--ahx-space-2) var(--ahx-space-3);
+  border-left: 3px solid var(--ahx-border);
+  border-radius: var(--ahx-radius-sm);
+  background: var(--ahx-surface-1);
+  font-size: var(--ahx-text-sm);
+}
+
+:root[data-shell="ahx"] .blueprint-findings--block .blueprint-finding { border-left-color: var(--ahx-danger); }
+:root[data-shell="ahx"] .blueprint-findings--approve .blueprint-finding { border-left-color: var(--ahx-warning); }
+:root[data-shell="ahx"] .blueprint-findings--warn .blueprint-finding { border-left-color: var(--ahx-warning); }
+:root[data-shell="ahx"] .blueprint-findings--info .blueprint-finding { border-left-color: var(--ahx-info); }
+:root[data-shell="ahx"] .blueprint-findings--ok .blueprint-finding { border-left-color: var(--ahx-success); }
+
+:root[data-shell="ahx"] .blueprint-secret {
+  font-family: var(--ahx-font-mono);
+  overflow-wrap: anywhere;
+  user-select: all;
+}

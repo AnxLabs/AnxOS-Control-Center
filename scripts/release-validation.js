@@ -214,6 +214,8 @@ const TIERS = {
     ["node", ["scripts/anxhost-theme-ui-qa.js"]],
     ["node", ["scripts/secure-session-ui-qa.js"]],
     ["node", ["scripts/sidebar-navigation-groups-ui-qa.js"]],
+    // Build 219 Blueprints page (library, editor, deploy wizard gates).
+    ["node", ["scripts/blueprints-ui-qa.js"]],
     ["node", ["scripts/agent-game-config-route-smoke.js"]],
     ["node", ["scripts/agent-game-config-compat-smoke.js"]],
     ["node", ["scripts/curseforge-server-pack-resolution-smoke.js"]],

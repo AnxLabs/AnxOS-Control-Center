@@ -1451,7 +1451,7 @@ const instanceRemovalAllowedIds = new Set();
 // the computer switcher. Group headings are labels, not toggles: nothing is
 // hidden behind a collapsed group.
 const PRIMARY_NAVIGATION_GROUPS = [
-  { id: "run", label: "Run", pages: ["dashboard", "instances", "marketplace"] },
+  { id: "run", label: "Run", pages: ["dashboard", "instances", "marketplace", "blueprints"] },
   { id: "infrastructure", label: "Infrastructure", pages: ["nodes", "docker", "playit"] },
   { id: "tools", label: "Tools", pages: ["files", "ssh", "backups"] },
   { id: "footer", label: "Activity and settings", pages: ["notifications", "security", "settings"], footer: true },
@@ -1727,6 +1727,7 @@ const ONBOARDING_SETUP_TYPES = [
 const PAGE_INTRODUCTIONS = {
   dashboard: ["System overview", "See connected systems, running services, and recommended next steps for the selected system / node."],
   marketplace: ["Install servers and tools", "Browse supported templates and install servers through the existing Marketplace pipeline on the selected system / node."],
+  blueprints: ["Set up servers together", "Save, review and deploy groups of Marketplace servers and services to one computer, with a plan you approve first."],
   instances: ["Manage installed servers", "Start, stop, configure, inspect, and open files for each instance - an installed server managed by AnxHost."],
   docker: ["Manage containers", "View Docker containers, images, volumes, networks, logs, and actions for the selected system / node."],
   files: ["Browse and edit files", "Open local or Agent-backed file targets. File actions run against the selected storage profile and system."],
@@ -4980,6 +4981,12 @@ function showPage(pageName) {
     refreshPlayitStatus();
   }
 
+  if (safePageName === "blueprints") {
+    window.AnxBlueprintsPage?.show();
+  } else {
+    window.AnxBlueprintsPage?.hide();
+  }
+
   if (safePageName === "docker") {
     refreshDockerStatus();
     if (!document.hidden) startDockerPagePolling();
@@ -5105,6 +5112,9 @@ async function refreshActiveWorkspace() {
       break;
     case "playit":
       refreshTasks = [refreshPlayitStatus()];
+      break;
+    case "blueprints":
+      refreshTasks = [Promise.resolve(window.AnxBlueprintsPage?.refresh())];
       break;
     case "docker":
       refreshTasks = [refreshDockerStatus()];

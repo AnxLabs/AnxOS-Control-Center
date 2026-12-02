@@ -43,13 +43,28 @@ function blueprintError(code, message, details = {}) {
   return error;
 }
 
+// Free space on the drive that holds this app's data (where local servers
+// are created by default). Unknown rather than guessed when it can't be read.
+function localDisk() {
+  try {
+    const target = process.env.ANXHUB_CONFIG_DIR || os.homedir();
+    const stats = fs.statfsSync(target);
+    return { free: Number(stats.bavail) * Number(stats.bsize), total: Number(stats.blocks) * Number(stats.bsize) };
+  } catch {
+    return null;
+  }
+}
+
 // Real dependencies are loaded lazily so the module can be required (and
 // tested) without Electron or the Marketplace's executors.
 function deps() {
   const real = {
     now: () => new Date(),
     randomId: () => crypto.randomBytes(6).toString("hex"),
+    // Same rule as nodeService and the other stores: ANXHUB_CONFIG_DIR (set by
+    // isolated QA profiles) wins over the profile's config folder.
     configDir: () => {
+      if (process.env.ANXHUB_CONFIG_DIR) return process.env.ANXHUB_CONFIG_DIR;
       const { app } = require("electron");
       return path.join(app.getPath("userData"), "config");
     },
@@ -75,7 +90,7 @@ function deps() {
     getAgentSystem: (config) => require("./agentClient").getSystemStats(config),
     localFacts: () => ({
       health: { mode: "read-write", identity: { platform: process.platform, architecture: process.arch, hostname: os.hostname(), agentVersion: null } },
-      system: { platform: process.platform, cpu: { cores: os.cpus().length }, memory: { total: os.totalmem(), available: os.freemem() } },
+      system: { platform: process.platform, cpu: { cores: os.cpus().length }, memory: { total: os.totalmem(), available: os.freemem() }, disk: localDisk() },
     }),
   };
   return { ...real, ...depsOverride };

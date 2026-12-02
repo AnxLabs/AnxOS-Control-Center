@@ -16,6 +16,8 @@ const AREAS = Object.freeze([
   "shell", "nav", "home", "my-servers", "server", "add-server", "create-server", "template",
   "computers", "agent", "docker", "network", "files", "terminal", "backups", "activity",
   "security", "settings", "workspace", "dialog", "operation", "phone", "gallery",
+  // Build 219
+  "blueprints",
 ]);
 
 // Testids that existed before Build 216. They keep working unchanged because

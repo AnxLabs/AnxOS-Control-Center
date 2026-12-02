@@ -185,7 +185,6 @@ const desktopApi = {
   playit: {
     getSnapshot: (payload = {}) => ipcRenderer.invoke("playit:getSnapshot", payload),
   },
-  // AnxNet (Phase 6): this computer's private network and server sharing.
   // Build 219 Blueprints (src/ipc/blueprintsIpc.js). Import and export open
   // the file dialogs in the main process; no path crosses this bridge.
   blueprints: {
@@ -207,6 +206,7 @@ const desktopApi = {
     removeDeployment: (payload = {}) => ipcRenderer.invoke("blueprints:removeDeployment", payload),
     takeCredentials: (deploymentId) => ipcRenderer.invoke("blueprints:takeCredentials", { deploymentId }),
   },
+  // AnxNet (Phase 6): this computer's private network and server sharing.
   anxnet: {
     status: () => ipcRenderer.invoke("anxnet:status", {}),
     createNetwork: (payload = {}) => ipcRenderer.invoke("anxnet:createNetwork", payload),
