@@ -69,7 +69,10 @@ assert.strictEqual(byId.get("cloudflare-tunnel").capabilities.serviceExposure, t
 assert.strictEqual(byId.get("cloudflare-tunnel").capabilities.httpServices, true, "Cloudflare must be limited to HTTP/HTTPS services.");
 assert.strictEqual(byId.get("manual-port-forwarding").capabilities.routerConfiguration, true, "Manual Port Forwarding must explain router configuration.");
 assert.strictEqual(byId.get("manual-port-forwarding").capabilities.firewallRules, true, "Manual Port Forwarding must expose firewall-rule requirements.");
-assert.strictEqual(byId.get("anxos-relay").status, "disabled", "AnxHost Relay must stay disabled without a real backend.");
+// Build 219: the Relay is the owner-run AnxNet gateway, experimental and never
+// a creator of services by itself (relay-provider-smoke covers its states).
+assert.strictEqual(byId.get("anxos-relay").status, "experimental", "AnxHost Relay is experimental.");
+assert.strictEqual(byId.get("anxos-relay").capabilities.createService, false, "AnxHost Relay must not create services by itself.");
 
 const playitService = publicAccess._test.buildServiceFromPlayitSnapshot({
   connected: true,

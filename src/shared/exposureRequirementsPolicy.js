@@ -194,17 +194,19 @@ const DECLARED_PROVIDER_LIMITS = Object.freeze({
   "anxos-relay": Object.freeze({
     providerId: "anxos-relay",
     providerName: "AnxHost Relay",
+    // "disabled" here means automatic exposure planning never uses it: the
+    // Relay (Build 219) is experimental and owner-run (publicAccessProviderDetection).
     status: "disabled",
     exposureScope: "unavailable",
     mechanisms: Object.freeze({
-      [EXPOSURE_MECHANISMS.httpRouting]: unavailableLimit("The AnxHost Relay backend does not exist in this build; no routing capability is established."),
-      [EXPOSURE_MECHANISMS.rawPort]: unavailableLimit("The AnxHost Relay backend does not exist in this build; no port exposure capability is established."),
+      [EXPOSURE_MECHANISMS.httpRouting]: unavailableLimit("AnxHost Relay is experimental and runs only through a gateway the owner deploys, so automatic exposure planning never uses it; no routing capability is established."),
+      [EXPOSURE_MECHANISMS.rawPort]: unavailableLimit("AnxHost Relay is experimental and runs only through a gateway the owner deploys, so automatic exposure planning never uses it; no port exposure capability is established."),
     }),
     protocols: Object.freeze({
-      http: unavailableLimit("The AnxHost Relay backend does not exist in this build; no protocol capability is established."),
-      https: unavailableLimit("The AnxHost Relay backend does not exist in this build; no protocol capability is established."),
-      tcp: unavailableLimit("The AnxHost Relay backend does not exist in this build; no protocol capability is established."),
-      udp: unavailableLimit("The AnxHost Relay backend does not exist in this build; no UDP capability is documented. Reported unknown, never as supported or as a fabricated limit."),
+      http: unavailableLimit("AnxHost Relay is experimental and runs only through a gateway the owner deploys, so automatic exposure planning never uses it; no protocol capability is established."),
+      https: unavailableLimit("AnxHost Relay is experimental and runs only through a gateway the owner deploys, so automatic exposure planning never uses it; no protocol capability is established."),
+      tcp: unavailableLimit("AnxHost Relay is experimental and runs only through a gateway the owner deploys, so automatic exposure planning never uses it; no protocol capability is established."),
+      udp: unavailableLimit("AnxHost Relay is experimental and runs only through a gateway the owner deploys, so automatic exposure planning never uses it; no UDP capability is documented. Reported unknown, never as supported or as a fabricated limit."),
     }),
     limits: Object.freeze({
       maxPublicHostnames: unavailableLimit("Provider unavailable; no limit is established."),

@@ -116,35 +116,40 @@ const PUBLIC_ACCESS_PROVIDERS = [
     dependencyId: null,
     className: "AnxOSRelayProvider",
     name: "AnxHost Relay",
-    status: "disabled",
-    description: "Provider not available in this build.",
-    exposureScope: "unavailable",
+    // Build 219: the existing AnxNet gateway (src/anxnet/edge.js), run by the
+    // network owner on a machine they control. Experimental, never selected
+    // or used automatically, and off until that gateway is set up.
+    status: "experimental",
+    experimental: true,
+    description: "Experimental. Shares a server on a public address through an AnxNet gateway you run yourself, such as a small VPS. Players reach the gateway with the game's own protocol; the gateway reaches your server over AnxNet's encrypted link.",
+    exposureScope: "public-internet",
     capabilities: {
-      detection: false,
+      detection: true,
       authenticationStatus: false,
-      connectionStatus: false,
-      serviceExposure: false,
-      listServices: false,
+      connectionStatus: true,
+      serviceExposure: true,
+      listServices: true,
       createService: false,
       editService: false,
       deleteService: false,
       refreshService: false,
-      publicInternet: false,
+      publicInternet: true,
       privateNetwork: false,
-      tcp: false,
-      udp: false,
+      tcp: true,
+      udp: true,
       http: false,
       https: false,
       generatedAddress: false,
       createProviderResource: false,
       createTunnel: false,
-      listTunnels: false,
+      listTunnels: true,
       startTunnel: false,
       stopTunnel: false,
       deleteTunnel: false,
-      publicAddress: false,
-      healthCheck: false,
-      diagnostics: false,
+      publicAddress: true,
+      healthCheck: true,
+      diagnostics: true,
+      unsupportedCreateReason: "Publish a server from its Share dialog (Share with AnxNet, Anyone can join). AnxHost never publishes through the Relay by itself.",
     },
   },
   {
@@ -658,25 +663,152 @@ function buildServiceFromPlayitSnapshot(snapshot = {}, context = {}) {
   };
 }
 
-function createRelayProviderState(context = {}) {
-  return createProviderState(providerById("anxos-relay"), {
+// AnxHost Relay state from the desktop's AnxNet status (anxnetService
+// status()). Without that status the Relay is "Setup required", never
+// borrowed from another provider. Only routes the gateway confirmed are
+// listed as public addresses.
+function relayGatewayLinks(anxnet) {
+  return (Array.isArray(anxnet?.edgeLinks) ? anxnet.edgeLinks : []).filter((link) => link && link.role === "gateway");
+}
+
+function createRelayProviderState(context = {}, anxnet = null) {
+  const base = {
     nodeId: context.nodeId || null,
     platform: context.platform || null,
     checkedAt: context.checkedAt || DEFAULT_CHECKED_AT(),
-    status: "disabled",
-    lifecycleState: "disabled",
-    displayState: "Disabled",
-    health: "disabled",
-    recoveryAction: "Provider not available in this build.",
+    status: "experimental",
+    experimental: true,
+    available: true,
+    installed: false,
+    authenticated: null,
+    configured: false,
+    connected: false,
+    running: false,
     publicAddress: null,
     tailnetAddress: null,
     version: null,
-    installed: false,
-    available: false,
-    connected: false,
-    running: false,
     diagnostics: [],
+  };
+  const setup = (displayState, recoveryAction, extra = {}) => createProviderState(providerById("anxos-relay"), {
+    ...base,
+    health: "setup-required",
+    lifecycleState: "setup-required",
+    displayState,
+    recoveryAction,
+    ...extra,
   });
+  if (!anxnet || anxnet.running !== true) {
+    return setup("Setup required", "AnxNet isn't running in this app. The Relay is part of AnxNet: open Computers › AnxNet to start it.");
+  }
+  if (!anxnet.network) {
+    return setup("Setup required", "Create or join an AnxNet network on the Computers page first. The Relay publishes through that network's own gateway.");
+  }
+  const gateways = Array.isArray(anxnet.network.gateways) ? anxnet.network.gateways : [];
+  if (!gateways.length) {
+    return setup("No gateway", "Add a gateway you run yourself (a machine with a public address, such as a small VPS) under Computers › AnxNet › Advanced. AnxHost doesn't provide or rent one. See docs/anxhost/SELF_HOSTED_EDGE.md.", { installed: true });
+  }
+  const links = relayGatewayLinks(anxnet);
+  const connectedLinks = links.filter((link) => link.state === "connected");
+  const routes = Array.isArray(anxnet.publicRoutes) ? anxnet.publicRoutes.filter((route) => route?.publicHost && route?.publicPort) : [];
+  const diagnostics = links.map((link) => ({ provider: "anxos-relay", ok: link.state === "connected", message: `Gateway ${link.host}:${link.port}: ${link.state}${link.message ? ` (${link.message})` : ""}` }));
+  if (!connectedLinks.length) {
+    return createProviderState(providerById("anxos-relay"), {
+      ...base,
+      installed: true,
+      configured: true,
+      health: "degraded",
+      lifecycleState: "degraded",
+      displayState: links.length ? "Gateway unreachable" : "Gateway idle",
+      diagnostics,
+      // AnxNet opens a gateway link only while something is shared through it.
+      recoveryAction: links.length
+        ? `AnxHost can't reach your gateway right now${links[0].message ? `: ${links[0].message}` : "."} Check that the gateway program is running and its port is open on that machine.`
+        : "No server is shared through the gateway yet. Share one with \"Anyone can join\" in its Share dialog.",
+    });
+  }
+  return createProviderState(providerById("anxos-relay"), {
+    ...base,
+    installed: true,
+    configured: true,
+    connected: true,
+    running: true,
+    health: "healthy",
+    lifecycleState: "running",
+    displayState: routes.length ? `${routes.length} shared` : "Gateway connected",
+    publicAddress: routes.length ? `${routes[0].publicHost}:${routes[0].publicPort}` : null,
+    routeCount: routes.length,
+    diagnostics,
+    recoveryAction: routes.length
+      ? "Friends join with the gateway address shown for each server. Traffic between players and the gateway uses the game's own protocol."
+      : "The gateway is connected. Share a server with \"Anyone can join\" in its Share dialog to give it a public address.",
+  });
+}
+
+// One service per gateway route, attributed to the Relay only.
+function buildRelayServices(anxnet, context = {}) {
+  if (!anxnet || anxnet.running !== true || !anxnet.network) return [];
+  const services = Array.isArray(anxnet.services) ? anxnet.services : [];
+  const devices = Array.isArray(anxnet.devices) ? anxnet.devices : [];
+  const describe = (serviceId) => {
+    const service = services.find((entry) => entry.serviceId === serviceId) || {};
+    const device = devices.find((entry) => entry.deviceId === service.deviceId) || {};
+    return { service, device };
+  };
+  const routes = (Array.isArray(anxnet.publicRoutes) ? anxnet.publicRoutes : []).filter((route) => route?.routeId && route.publicHost && route.publicPort);
+  const live = routes.map((route) => {
+    const { service, device } = describe(route.serviceId);
+    return {
+      id: `anxos-relay-${route.routeId}`,
+      nodeId: context.nodeId || null,
+      providerId: "anxos-relay",
+      providerName: "AnxHost Relay",
+      name: service.name || "Shared server",
+      deviceName: device.hostname || null,
+      localPort: service.port || null,
+      publicAddress: `${route.publicHost}:${route.publicPort}`,
+      exposureScope: "public-internet",
+      status: "Public",
+      protocol: route.protocol || service.protocol || null,
+      tunnelId: route.routeId,
+      lastCheckedAt: context.checkedAt || null,
+    };
+  });
+  const liveServiceIds = new Set(routes.map((route) => route.serviceId));
+  // A saved public share the gateway hasn't confirmed: listed, no address.
+  const reopening = (Array.isArray(anxnet.publicRouteErrors) ? anxnet.publicRouteErrors : [])
+    .filter((entry) => entry?.serviceId && !liveServiceIds.has(entry.serviceId))
+    .map((entry) => {
+      const { service, device } = describe(entry.serviceId);
+      return {
+        id: `anxos-relay-pending-${entry.serviceId}`,
+        nodeId: context.nodeId || null,
+        providerId: "anxos-relay",
+        providerName: "AnxHost Relay",
+        name: service.name || "Shared server",
+        deviceName: device.hostname || null,
+        localPort: service.port || null,
+        publicAddress: null,
+        exposureScope: "unavailable",
+        status: "Reopening",
+        lastError: String(entry.message || "").slice(0, 200) || null,
+        protocol: service.protocol || null,
+        tunnelId: null,
+        lastCheckedAt: context.checkedAt || null,
+      };
+    });
+  return [...live, ...reopening];
+}
+
+// Replaces the Relay entry of a snapshot (local or from an Agent) with the
+// desktop's AnxNet view and adds its routes as Relay services. Nothing else
+// in the snapshot changes: the selected provider and Playit's service stay.
+function applyRelayState(snapshot, anxnet) {
+  if (!snapshot || typeof snapshot !== "object") return snapshot;
+  const context = { nodeId: snapshot.nodeId || null, platform: snapshot.platform || null, checkedAt: snapshot.checkedAt || DEFAULT_CHECKED_AT() };
+  const relay = createRelayProviderState(context, anxnet);
+  const providers = Array.isArray(snapshot.providers) ? snapshot.providers.filter((provider) => provider?.id !== "anxos-relay") : [];
+  const services = Array.isArray(snapshot.services) ? snapshot.services.filter((service) => service?.providerId !== "anxos-relay") : [];
+  return { ...snapshot, providers: [...providers, relay], services: [...services, ...buildRelayServices(anxnet, context)] };
 }
 
 function createManualPortForwardingProviderState(context = {}) {
@@ -766,6 +898,8 @@ module.exports = {
   createProviderState,
   createManualPortForwardingProviderState,
   createRelayProviderState,
+  buildRelayServices,
+  applyRelayState,
   detectCloudflareProvider,
   detectTailscaleProvider,
   redactOutput,

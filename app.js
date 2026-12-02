@@ -9354,15 +9354,18 @@ function getSelectedPublicAccessProvider(snapshot = latestPublicAccessSnapshot) 
   return providers.find((provider) => provider.id === selectedPublicAccessProviderId) || providers[0] || null;
 }
 
-function getSelectedPublicAccessService(snapshot = latestPublicAccessSnapshot) {
+// Only the selected provider's own services (Build 219: a Playit address
+// was shown under AnxHost Relay because this returned services[0]).
+function getSelectedPublicAccessService(snapshot = latestPublicAccessSnapshot, provider = getSelectedPublicAccessProvider(snapshot)) {
   const services = Array.isArray(snapshot?.services) ? snapshot.services : [];
-  return services.find((service) => service.id === selectedPublicAccessServiceId) || services[0] || null;
+  return window.AnxPublicAccessAttribution.selectProviderService(services, provider?.id || null, selectedPublicAccessServiceId);
 }
 
 function getPublicAccessActionDefinitions(provider = {}, service = {}) {
   const capabilities = provider.capabilities || {};
-  const hasPublicAddress = Boolean(service.publicAddress || provider.publicAddress || latestPlayitSnapshot?.tunnelAddress || latestPlayitSnapshot?.tunnelDomain || getConfiguredPlayitAddress());
-  const hasLocalEndpoint = Boolean(service.localPort || latestPlayitSnapshot?.localPort);
+  const playitFallback = window.AnxPublicAccessAttribution.allowsPlayitFallback(provider.id);
+  const hasPublicAddress = Boolean(service.publicAddress || provider.publicAddress || (playitFallback && (latestPlayitSnapshot?.tunnelAddress || latestPlayitSnapshot?.tunnelDomain || getConfiguredPlayitAddress())));
+  const hasLocalEndpoint = Boolean(service.localPort || (playitFallback && latestPlayitSnapshot?.localPort));
   const actions = [
     {
       action: "create-access-service",
@@ -12237,14 +12240,14 @@ function getPublicAccessProviderLabel(provider = {}) {
 
 function renderPublicAccessProviderMetricFields(provider = {}, service = {}) {
   const providerName = provider.name || "Provider";
-  const publicAddress = service.publicAddress || service.privateAddress || provider.publicAddress || provider.DNSName || provider.tailnetAddress || "Unavailable";
+  const publicAddress = window.AnxPublicAccessAttribution.providerPublicAddress(provider, service) || "Unavailable";
   const localHost = service.localHost || service.localIp || "Unavailable";
   const localPort = service.localPort || "Unavailable";
   const protocol = service.protocol || "Unavailable";
   const tunnelId = service.tunnelId || provider.tunnelId || "Not reported";
 
   setField("publicAccessProvider", providerName);
-  setField("playitInstalled", provider.installed ? "Installed" : provider.lifecycleState === "disabled" ? "Disabled" : "Missing");
+  setField("playitInstalled", provider.installed ? "Installed" : provider.lifecycleState === "disabled" ? "Disabled" : provider.id === "anxos-relay" ? "Set up in AnxNet" : "Missing");
   setField("playitRunning", provider.running || provider.connected ? "Running" : provider.lifecycleState === "disabled" ? "Disabled" : "Stopped");
   setField("playitConnected", getPublicAccessProviderLabel(provider));
   setField("playitTunnelAddress", publicAddress);

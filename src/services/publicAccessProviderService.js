@@ -22,6 +22,7 @@ const {
 } = require("../shared/publicAccessServiceRegistry");
 const {
   PUBLIC_ACCESS_PROVIDERS,
+  applyRelayState,
   buildPlayitProviderState,
   buildPublicAccessSnapshot,
   buildServiceFromPlayitSnapshot,
@@ -400,12 +401,34 @@ async function getRemotePublicAccessSnapshot(options = {}) {
   return normalizeSnapshotContext(snapshot, { nodeId, platform });
 }
 
+// The desktop's AnxNet status for the AnxHost Relay entry (Build 219-B).
+// Loaded lazily, bounded in time, and never fatal: without it the Relay
+// reads "Setup required".
+async function readAnxNetStatusForRelay() {
+  try {
+    const anxnet = require("./anxnetService");
+    let timer;
+    const timeout = new Promise((resolve) => { timer = setTimeout(() => resolve(null), 3000); });
+    try {
+      return await Promise.race([anxnet.status(), timeout]);
+    } finally {
+      clearTimeout(timer);
+    }
+  } catch {
+    return null;
+  }
+}
+
 async function getPublicAccessSnapshot(options = {}) {
   const nodeId = options.nodeId || getSelectedNodeId();
   const target = getExecutionTarget(nodeId);
-  return target.type === "application-host"
-    ? getLocalPublicAccessSnapshot({ ...options, nodeId })
-    : getRemotePublicAccessSnapshot({ ...options, nodeId });
+  const [snapshot, anxnet] = await Promise.all([
+    target.type === "application-host"
+      ? getLocalPublicAccessSnapshot({ ...options, nodeId })
+      : getRemotePublicAccessSnapshot({ ...options, nodeId }),
+    readAnxNetStatusForRelay(),
+  ]);
+  return applyRelayState(snapshot, anxnet);
 }
 
 async function createPublicAccessService(payload = {}) {
