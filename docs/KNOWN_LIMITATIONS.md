@@ -7,7 +7,7 @@ These limitations are acceptable for Private Alpha if they are clearly communica
 - AnxOS Control Center is Private Alpha.
 - Do not present it as public beta, stable, or v1.0-ready.
 - No version bump, tag, or GitHub Release should be created for readiness-only documentation changes.
-- Current source identity is Version 2.0 Build 218, Private Alpha, per
+- Current source identity is Version 2.0 Build 219, Private Alpha, per
   `release.json`. Historical build-numbered reports are evidence for their named
   artifacts only; see `DOCUMENTATION_INDEX.md`. Availability of matching
   candidate artifacts must be proven separately and is not inferred from source
@@ -27,6 +27,28 @@ These limitations are acceptable for Private Alpha if they are clearly communica
 - Linux package availability depends on distribution repositories and host permissions.
 - Do not run the Agent as root just to bypass file, Docker, or provider permissions.
 - Local Agent automatic pairing is separate from remote Agent token workflows. Do not ask normal users to copy Local Agent tokens.
+
+## Build 219
+
+- **A Blueprint deploys to one computer.** Multi-computer environments are not
+  part of this build. A deployment installs; editing the Blueprint later does
+  not change servers it already created.
+- **Blueprints only use reviewed Marketplace templates.** Templates that need a
+  local file, program arguments or a destination path cannot be in a
+  Blueprint. Docker-based services need Docker already installed
+  (`DOCKER_MISSING` blocks the plan); AnxHost does not install Docker.
+- **Resource figures in the plan are estimates** from template defaults, and
+  are labelled that way.
+- **AnxHost Relay is Experimental and off until set up.** It needs an AnxNet
+  gateway the owner runs on a public server; it has been tested on loopback
+  only, not on the internet. Automatic exposure planning never selects it.
+  Public game traffic between players and the gateway uses the game’s own
+  protocol, which usually is not encrypted. Relay routes are listed for the
+  whole AnxNet network, not filtered by the selected computer.
+- **The Releases repository has not been renamed.** Build 219 looks for
+  releases under the new name first and the current name otherwise; browser
+  links and publishing keep the current name until the owner renames it.
+  Agents up to Build 218 rely on GitHub’s redirect after the rename.
 
 ## Build 218
 

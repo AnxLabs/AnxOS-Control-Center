@@ -1,0 +1,40 @@
+# AnxHost Control Center v2.0 — Build 219
+
+Build 219 makes your infrastructure reusable. A Blueprint describes a whole setup (which servers, on which ports, in which order, with backups) so you can deploy it again on any of your computers in a few clicks. Your servers, computers, settings, backups, SSH profiles and paired phones carry over when you update.
+
+## Added
+
+- **Blueprints.** A new Blueprints page under Run. Start from an example (Minecraft community server, Valheim with nightly backups, a monitoring stack, a website with uptime monitoring), build your own, or save servers you already have as a Blueprint. Blueprints can be edited, duplicated, renamed, exported and imported.
+- **Deploy a Blueprint step by step.** Choose a computer, review what AnxHost found there (free memory and disk, ports in use, Docker, existing servers), type any passwords the servers need, accept the Minecraft EULA if asked, and approve. Servers install one at a time in the right order, with their backup schedules.
+- **Recovery that tells the truth.** If one server fails, the others stay installed and the ones that depend on it are skipped; Retry installs only what's missing. Cancel stops at the next safe point. Removing a deployment keeps its servers unless you choose otherwise and confirm twice. Generated passwords are shown once and never saved to a file.
+- **AnxHost Relay (Experimental).** Network › Sharing now shows the state of a public gateway you run yourself on AnxNet, and the address of each server shared through it. It is off until you set one up; AnxHost doesn't host, rent or pay for a gateway. See `docs/anxhost/SELF_HOSTED_EDGE.md`.
+
+## Changed
+
+- **Each sharing provider shows its own address.** Selecting AnxHost Relay or another provider never shows a Playit address any more.
+- **Ready for the Releases repository's new name.** Updates for this app and for your Agents look for releases under `AnxHost-Control-Center-Releases` first and under the current name otherwise. Nothing changes for you today; the repository itself hasn't been renamed.
+
+## Fixed
+
+- **The Sharing page could show Playit's address for AnxHost Relay** (Build 218 and earlier).
+- **The sidebar could overflow a short window** now that it has one more entry.
+
+## Security
+
+- A Blueprint can only choose reviewed Marketplace templates by name. It can't carry a command, script, download link, path or password, and an unknown field refuses the whole file.
+- The approvals are checked again before anything installs, not only on screen.
+- An update source that refuses a request, or a download that fails its checks, is never retried under the other repository name.
+- AnxHost Relay can't make a management port (SSH, the Agent, Docker, remote desktop) public.
+
+## Known limitations
+
+- A Blueprint deploys to one computer at a time.
+- AnxHost Relay is Experimental and hasn't been tested on the internet yet; public game traffic uses the game's own protocol, which usually isn't encrypted.
+- Docker-based Blueprints need Docker already installed on the computer.
+- Sign-up confirmation and password-reset emails still open pages on `anxoscontrolcenter.org`.
+- See `docs/KNOWN_LIMITATIONS.md` for the full list.
+
+## QA
+
+- New regression checks cover the Blueprint format, planning, library and deployment (including partial success, cancel and recovery after a crash), the Blueprints page in the real app, AnxHost Relay states and provider attribution, and update and download fallback across both repository names.
+- Every mapped feature is still in the capability inventory and mapped to the UI (1,607 rows).
