@@ -929,8 +929,10 @@
       fact("System", `${plan.computer.platformLabel}${plan.computer.architecture ? ` (${plan.computer.architecture})` : ""}`);
       fact("Agent", plan.computer.agentBuild || (plan.computer.local ? "This app" : "Not reported"));
       if (plan.computer.cpuCores) fact("Processor", `${plan.computer.cpuCores} cores`);
-      fact("Memory needed", `${formatMb(plan.resources.memoryMb)} of ${formatMb(plan.resources.memoryTotalMb)} (${formatMb(plan.resources.memoryAvailableMb)} free now)`);
-      fact("Disk needed", plan.resources.storageGb ? `About ${plan.resources.storageGb} GB${plan.resources.diskFreeGb !== null ? ` of ${plan.resources.diskFreeGb} GB free` : ""}` : "Not set in the Blueprint");
+      // The plan words these lines (blueprintPlan.describePlanResources), so a
+      // figure the computer didn't report never shows as a placeholder.
+      fact("Memory needed", plan.resources.memoryText || "Not reported");
+      fact("Disk needed", plan.resources.diskText || "Not reported");
       body.append(el("h3", "", "Where it runs"), computer, el("p", "blueprints-muted", plan.resources.label));
 
       body.append(el("h3", "", "What will happen"));

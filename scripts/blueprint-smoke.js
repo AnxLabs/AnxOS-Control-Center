@@ -235,6 +235,22 @@ async function planChecks() {
     const plan = planFor(blueprint, goodFacts(), { activeDeployments: [{ id: "dep-x", blueprintId: "bp-test", nodeId: "node-1", state: "running" }] });
     assert.ok(has(plan, "DEPLOYMENT_IN_PROGRESS", "block"));
   });
+  // RC1 acceptance: the review read "1 GB of Not set (Not set free now)" for
+  // an offline computer. The plan now words both lines.
+  await check("P9", "resource lines say \"not reported\" instead of a placeholder", () => {
+    const mc = { ...base(), services: [{ key: "mc", name: "MC", templateId: "minecraft-paper", memory: "4G", storageGb: 10 }] };
+    const offline = planFor(mc, { reachable: false, error: "offline" });
+    assert.strictEqual(offline.resources.memoryText, "4 GB (memory not reported)");
+    assert.strictEqual(offline.resources.diskText, "About 10 GB (free space not reported)");
+    const online = planFor(mc, goodFacts());
+    assert.strictEqual(online.resources.memoryText, "4 GB of 16 GB (12 GB free now)");
+    assert.strictEqual(online.resources.diskText, "About 10 GB of 200 GB free");
+    for (const text of [offline.resources.memoryText, offline.resources.diskText, online.resources.memoryText, online.resources.diskText]) {
+      assert.doesNotMatch(text, /Not set|unknown|null|undefined|NaN/, text);
+    }
+    const { describePlanResources } = require("../src/shared/blueprintPlan");
+    assert.deepStrictEqual(describePlanResources({}), { memory: "Not set in the Blueprint", disk: "Not set in the Blueprint" });
+  });
 }
 
 function fakeEnvironment() {

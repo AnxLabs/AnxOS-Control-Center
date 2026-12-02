@@ -4,7 +4,7 @@
 // createRelayProviderState / buildRelayServices / applyRelayState) and the
 // provider attribution fix (src/shared/publicAccessAttribution.js, app.js).
 //   R1 no AnxNet status: Setup required, no services, no address
-//   R2 a network without a gateway: "No gateway", pointing at the self-hosted doc
+//   R2 a network without a gateway: "No gateway", pointing at the AnxNet panel
 //   R3 a gateway that can't be reached: degraded with the link's own message
 //   R4 a connected gateway: each confirmed route is a Relay service with the
 //      gateway's host:port, the shared server's name and its computer
@@ -73,7 +73,11 @@ check("R2", "a network without a gateway says so", () => {
   assert.strictEqual(state.displayState, "No gateway");
   assert.strictEqual(state.lifecycleState, "setup-required");
   assert.match(state.recoveryAction, /you run yourself/);
-  assert.match(state.recoveryAction, /SELF_HOSTED_EDGE\.md/);
+  // The installed app can't open repository files: name the real panel
+  // (src/renderer/anxnetPanel.js) instead (RC1 acceptance).
+  assert.match(state.recoveryAction, /Computers › AnxNet › Relay, gateway and technical details/);
+  assert.doesNotMatch(state.recoveryAction, /docs\/|\.md\b/);
+  assert.strictEqual(state.experimental, true);
   assert.match(state.recoveryAction, /doesn't provide or rent/);
 });
 

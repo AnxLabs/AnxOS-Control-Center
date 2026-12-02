@@ -13,7 +13,7 @@ Plan: `PLANS.md` (Build 219 section). Protocol: `AGENTS.md` (ADP).
 | 219-C stage 0 (rename-redirect test) | **Prepared, not run** (`a75feb23`). Waiting for the owner's approval to create, then later delete, the disposable repository. |
 | 219-C stage 2 (production rename) | **Not in Build 219**, as planned. |
 | 219-D Infrastructure readiness | **Complete, read-only** (`4d4289fb`). No machine changed. |
-| 219-E Stabilization and RC preparation | **Local work complete.** Version 219, release notes, known limitations and docs (`7147981a`); gate passed (below). Signed RC1 built (run 46831189524, `5f10940e`); waiting for permission to install it. |
+| 219-E Stabilization and RC preparation | **Local work complete.** Version 219, release notes, known limitations and docs (`7147981a`); gate passed (below). Signed RC1 built (run 46831189524, `5f10940e`), installed and accepted on the owner's PC: **RC1 blocked** by three Build 219 wording defects (below), fixed locally; RC2 needs approval. |
 
 ## Repository
 
@@ -164,6 +164,78 @@ static validation, RC validation (452/452 on Linux), Windows (signed), Linux.
   - `agent-release.json` reports `2.0-build219` from `5f10940e` with a clean
     tree.
 - Downloaded to `%LOCALAPPDATA%\AnxHost-RC\build219-rc1-run46831189524`.
+
+## RC1 acceptance on the owner's PC (2026-12-02, after "confirmed")
+
+- **Before:** installed Build 218; the Local Agent reported `2.0-build218`.
+  App data (`%APPDATA%\AnxHub`, `%APPDATA%\AnxOS Control Center`,
+  `%LOCALAPPDATA%\AnxHub`; 15,664 files) was copied to
+  `%LOCALAPPDATA%\AnxHost-RC-backups\before-build219-rc1-20261202-111034` with
+  no failures, plus a SHA-256 manifest of the 703 config files.
+- **Upgrade (Computer Use):** Setup was started by the shell as the same,
+  non-elevated user (Setup SHA-256 and signature re-checked first). It showed
+  "Installed Build 218 → New Build 219", asked before closing the app ("the
+  Helper is stopped first"), and finished with "Updated to Build 219 · Helper
+  running".
+- **After:**
+  - The Local Agent reports `2.0-build219` with the same installation and
+    device ids.
+  - The installed executable is Authenticode Valid (issuer CA 04).
+  - 703 config files, none missing or added. The 9 that changed are runtime
+    writes (health checks, session refresh, the window record and AnxNet's
+    re-issued roster).
+  - The only errors logged since the upgrade are the offline VPS
+    (`127.0.0.1:47132`).
+- **Passed:**
+  - About reads Build 219, Private Alpha, `5f10940`.
+  - Settings › Updates: up to date; This PC's Agent is "Same build as this
+    app"; Anxlab is Build 218 with its key sign-in note; history kept.
+  - Check for Updates against the live feed (latest Build 218) offers no
+    downgrade.
+  - Blueprints:
+    - Library with 4 examples; the Deployments tab is empty.
+    - The deploy wizard for the Minecraft example on Anxlab shows real facts
+      (Agent 2.0-build218, 12 cores, 7 servers and 23 containers kept), and
+      Next is refused until the EULA is accepted ("Accept the Minecraft EULA
+      to continue, or cancel.").
+    - The website example blocks on the offline VPS ("Can't reach") and on
+      this PC ("Docker isn't available").
+    - On Anxlab it reaches Approve, showing the shared impact block, with
+      Deploy disabled until the review box is ticked. Cancelled there:
+      nothing was deployed.
+    - Save servers as a Blueprint lists Anxlab's 7 servers and marks BMC4
+      as unsaveable. Cancelled.
+  - Sharing:
+    - Playit is linked, with 2 tunnels.
+    - The Relay reads "No gateway" and shows no Playit address.
+  - Home, My Servers, Add Server, Docker (20 running), Files, Terminal,
+    Backups, Activity, Security and Computers (AnxNet) load with real data.
+  - Closing to the tray and reopening returns the same window and process.
+- **Found (RC1 blocked):**
+  1. Blueprint review, offline computer: "Memory needed 1 GB of Not set (Not
+     set free now)". The renderer filled unknown totals with `formatMb`'s
+     "Not set".
+  2. The rendered Relay provider card never said Experimental. The flag was
+     on the provider, but the card shows the scope and recovery text, and
+     the static list that said "Experimental" is replaced on the first
+     render.
+  3. The Relay "No gateway" text told users to "See
+     docs/anxhost/SELF_HOSTED_EDGE.md" (a repository file the installed app
+     can't open) and named a panel, "Computers › AnxNet › Advanced", that
+     doesn't exist.
+  4. Pre-existing since the Public Access workspace, on the same card: "Only
+     Playit.gg is currently supported." above five providers.
+- **Fixed (local, after RC1):**
+  - The plan words both resource lines (`describePlanResources`), so an
+    unreported figure reads "(memory not reported)" or "(free space not
+    reported)".
+  - Experimental providers say "Experimental." on their card.
+  - The Relay text names the real panel ("Relay, gateway and technical
+    details") with no file path.
+  - The stale sentence is gone.
+  - Checks: `blueprint-smoke` P9 and `relay-attribution-ui-qa` A4 (both
+    fail on `5f10940e`). `relay-provider-smoke` R2 was ported: it had
+    asserted the repository path.
 
 ## Deferred, honestly
 

@@ -12289,7 +12289,10 @@ function renderPublicAccessProviders(providers = []) {
       : provider.exposureScope === "public-internet"
         ? "Public internet"
         : "Unavailable";
-    description.textContent = `${scope}. ${provider.recoveryAction || provider.description || "Provider is unavailable."}`;
+    // An experimental provider (the AnxHost Relay) says so on its card, not
+    // only in the static fallback list this render replaces.
+    const label = provider.experimental === true ? `Experimental. ${scope}` : scope;
+    description.textContent = `${label}. ${provider.recoveryAction || provider.description || "Provider is unavailable."}`;
 
     article.append(title, status, description);
     article.addEventListener("click", () => {

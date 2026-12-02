@@ -236,6 +236,15 @@ function buildDeploymentPlan({ blueprint, catalog, facts = {}, node = {}, deploy
 
   findings.sort((left, right) => SEVERITY_ORDER[left.severity] - SEVERITY_ORDER[right.severity]);
   const blocking = findings.filter((entry) => entry.severity === "block");
+  const resources = {
+    label: "Estimates from the Blueprint and template defaults, not measurements.",
+    memoryMb: requirements.totalMemoryMb || null,
+    memoryTotalMb,
+    memoryAvailableMb,
+    storageGb: requirements.totalStorageGb || null,
+    diskFreeGb,
+  };
+  const resourceText = describePlanResources(resources);
   return {
     blueprintId: blueprint.id,
     blueprintName: blueprint.name,
@@ -251,12 +260,9 @@ function buildDeploymentPlan({ blueprint, catalog, facts = {}, node = {}, deploy
       cpuCores: Number.isFinite(facts.system?.cpu?.cores) ? facts.system.cpu.cores : null,
     },
     resources: {
-      label: "Estimates from the Blueprint and template defaults, not measurements.",
-      memoryMb: requirements.totalMemoryMb || null,
-      memoryTotalMb,
-      memoryAvailableMb,
-      storageGb: requirements.totalStorageGb || null,
-      diskFreeGb,
+      ...resources,
+      memoryText: resourceText.memory,
+      diskText: resourceText.disk,
     },
     steps,
     findings,
@@ -278,9 +284,34 @@ function formatMb(value) {
   return value >= 1024 ? `${(value / 1024).toFixed(value % 1024 === 0 ? 0 : 1)} GB` : `${value} MB`;
 }
 
+// The review's "Memory needed" and "Disk needed" lines. A computer that is
+// offline or doesn't report a figure must read as "not reported", never as a
+// placeholder inside the sentence (Build 219 RC1 acceptance showed
+// "1 GB of Not set (Not set free now)" for the offline VPS).
+function describePlanResources(resources = {}) {
+  const known = (value) => Number.isFinite(value) && value > 0;
+  let memory = "Not set in the Blueprint";
+  if (known(resources.memoryMb)) {
+    memory = formatMb(resources.memoryMb);
+    if (known(resources.memoryTotalMb)) {
+      memory += ` of ${formatMb(resources.memoryTotalMb)}`;
+      if (Number.isFinite(resources.memoryAvailableMb) && resources.memoryAvailableMb >= 0) memory += ` (${formatMb(resources.memoryAvailableMb)} free now)`;
+    } else {
+      memory += " (memory not reported)";
+    }
+  }
+  let disk = "Not set in the Blueprint";
+  if (known(resources.storageGb)) {
+    disk = `About ${resources.storageGb} GB`;
+    disk += Number.isFinite(resources.diskFreeGb) && resources.diskFreeGb >= 0 ? ` of ${resources.diskFreeGb} GB free` : " (free space not reported)";
+  }
+  return { memory, disk };
+}
+
 module.exports = {
   SEVERITY_ORDER,
   buildDeploymentPlan,
+  describePlanResources,
   formatMb,
   normalizeArch,
   normalizePlatform,

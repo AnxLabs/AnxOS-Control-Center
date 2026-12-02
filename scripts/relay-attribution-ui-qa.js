@@ -8,6 +8,8 @@
 //      Playit still shows its own
 //   A3 the static provider list says Experimental, not Coming Soon; no
 //      renderer errors
+//   A4 the rendered Relay card says Experimental, names the real place to add
+//      a gateway and shows no repository path (RC1 acceptance)
 // The snapshots go through the production builders
 // (publicAccessProviderDetection) and the page's own render path.
 // Usage: node scripts/relay-attribution-ui-qa.js
@@ -75,6 +77,30 @@ async function run() {
       return { comingSoon: /AnxHost Relay<\/strong>\s*<span[^>]*>Coming Soon/.test(html) };
     });
     check("A3", !statics.comingSoon && rendererErrors.length === 0, `no "Coming Soon" for the Relay; renderer errors: ${rendererErrors.length ? rendererErrors.join(" | ") : "none"}`);
+
+    // RC1 acceptance: the rendered card (which replaces the static list) never
+    // said Experimental, and the No gateway text sent users to a repository
+    // file. Same state as the owner's PC: AnxNet running, no gateway.
+    const noGateway = detection.applyRelayState(base, {
+      running: true,
+      network: { networkId: "n", gateways: [] },
+      devices: [{ deviceId: "d", hostname: "anxlab" }],
+      services: [],
+      edgeLinks: [],
+      publicRoutes: [],
+    });
+    const rendered = await page.evaluate((snapshot) => {
+      renderPublicAccessSnapshot(snapshot);
+      document.querySelector('[data-public-access-providers] [data-provider-id="anxos-relay"]')?.click();
+      const card = document.querySelector('[data-public-access-providers] [data-provider-id="anxos-relay"] small');
+      const providers = document.querySelector(".public-access-providers > p");
+      return { card: card?.textContent.trim() || "", intro: providers?.textContent.trim() || "", page: document.querySelector('.page[data-page="playit"]').innerText };
+    }, noGateway);
+    check("A4", /^Experimental\. Public internet\./.test(rendered.card)
+      && /Relay, gateway and technical details/.test(rendered.card)
+      && !/docs\/|\.md\b/.test(rendered.page)
+      && !/Only Playit/.test(rendered.intro),
+      `Relay card: "${rendered.card}"; providers intro: "${rendered.intro}"`);
   } finally {
     await real.close();
   }

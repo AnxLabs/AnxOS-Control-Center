@@ -705,7 +705,7 @@ function createRelayProviderState(context = {}, anxnet = null) {
   }
   const gateways = Array.isArray(anxnet.network.gateways) ? anxnet.network.gateways : [];
   if (!gateways.length) {
-    return setup("No gateway", "Add a gateway you run yourself (a machine with a public address, such as a small VPS) under Computers › AnxNet › Advanced. AnxHost doesn't provide or rent one. See docs/anxhost/SELF_HOSTED_EDGE.md.", { installed: true });
+    return setup("No gateway", "Add a gateway you run yourself (a machine with a public address, such as a small VPS) under Computers › AnxNet › Relay, gateway and technical details. AnxHost doesn't provide or rent one.", { installed: true });
   }
   const links = relayGatewayLinks(anxnet);
   const connectedLinks = links.filter((link) => link.state === "connected");

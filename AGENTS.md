@@ -1522,6 +1522,41 @@ Use this section to accumulate verified project knowledge over time. Add entries
   and fails the run, not by counting the real service's log once, which
   misses CI and every suite added afterwards.
 
+### 2026-12-02 — Build 219 RC1 acceptance: text that only the real states showed
+
+- **Problem:** The signed RC1 upgraded cleanly, but acceptance found three
+  user-facing wording defects in new Build 219 screens:
+  - The Blueprint review read "1 GB of Not set (Not set free now)" for an
+    offline computer.
+  - The AnxHost Relay card never said Experimental.
+  - The Relay's "No gateway" text sent users to a repository file
+    (`docs/anxhost/SELF_HOSTED_EDGE.md`) and to a panel name that doesn't
+    exist.
+- **Cause:**
+  - The review sentence used a formatter whose placeholder ("Not set") was
+    meant for a field, not for the middle of a sentence. The UI test only
+    planned against reachable computers.
+  - The "Experimental" label lived in the static provider list, which the
+    first render replaces. The rendered card showed only the scope and
+    recovery text.
+  - The smoke for the Relay text asserted the repository path, so the test
+    preserved the defect.
+- **Resolution:**
+  - The plan words both resource lines (`describePlanResources`), with "not
+    reported" for missing figures.
+  - Experimental providers say so on the rendered card.
+  - The Relay text names the real panel.
+  - `blueprint-smoke` P9 and `relay-attribution-ui-qa` A4 fail on the RC1
+    code. R2 was ported.
+- **Lesson:**
+  - Render every new screen in its degraded states (offline, unreported,
+    not set up), not only the happy path.
+  - A label that matters (Experimental, Unsupported) must be checked on the
+    rendered element, not on static markup that a render replaces.
+  - Never point users at repository paths. A test that asserts a user-facing
+    string must assert what the user should read, not whatever the code
+    printed.
+
 ## Future Improvements
 
 Keep optional ideas separate from active work. An item in this list is not authorization to implement it.
