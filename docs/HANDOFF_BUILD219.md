@@ -13,7 +13,7 @@ Plan: `PLANS.md` (Build 219 section). Protocol: `AGENTS.md` (ADP).
 | 219-C stage 0 (rename-redirect test) | **Prepared, not run** (`a75feb23`). Waiting for the owner's approval to create, then later delete, the disposable repository. |
 | 219-C stage 2 (production rename) | **Not in Build 219**, as planned. |
 | 219-D Infrastructure readiness | **Complete, read-only** (`4d4289fb`). No machine changed. |
-| 219-E Stabilization and RC preparation | **Local work complete.** Version 219, release notes, known limitations and docs (`7147981a`); gate passed (below). Signed RC1 built (run 46831189524, `5f10940e`), installed and accepted on the owner's PC: **RC1 blocked** by three Build 219 wording defects (below), fixed locally; RC2 needs approval. |
+| 219-E Stabilization and RC preparation | **Local work complete.** Version 219, release notes, known limitations and docs (`7147981a`); gate passed (below). Signed RC1 built (run 46831189524, `5f10940e`), installed and accepted on the owner's PC: **RC1 blocked** by three Build 219 wording defects (below), fixed. Signed RC2 built (run 46956543926, `3de72fe4`); waiting for permission to install it. |
 
 ## Repository
 
@@ -255,6 +255,37 @@ During these runs the real Local Agent logged 15 refused requests, in groups
 of 3 to 6, one group per real-app UI pass. These are the UI tests' known
 residual from code with its own 47131 default (see the 2026-11-14 lesson).
 The hermetic smokes contributed none.
+
+## RC2 (signed): run 46956543926, commit `3de72fe4`
+
+The owner approved the push and RC2 on 2026-12-02. `dev` was fast-forwarded
+`5f10940e..3de72fe4` (4 commits: the RC1 record, the acceptance fixes, the SSH
+fixture fix and the validation record) and built by `windows-release.yml`
+(workflow_dispatch; publish skipped, nothing released). All jobs green:
+static validation, RC validation (452/452 on Linux), Windows (signed), Linux.
+
+| Artifact | SHA-256 |
+| --- | --- |
+| `AnxOS-Control-Center-Setup-2.0-build219.exe` (441,651,320 bytes) | `e80e492bbe7e7140f2e97ceda7496f6fa68c6348b19578815c5f39531e85d3e4` |
+| `AnxOS-Control-Center-2.0-build219-portable.exe` (439,907,432 bytes) | `cea255226810bc8117033bbe5384ee5948f27b3afdb6a1036afd607b09bcc56d` |
+| `AnxOS-Control-Center-2.0-build219.deb` | `b9871c7a40da03d74a5dd4ab76ef10b19fce8e60d61ee39efb4cdf78827818ad` |
+| `AnxOS-Control-Center-2.0-build219.AppImage` | `59b0cd6951ae4a188f435ff01e2cfba704449547751a939855ee9dcfc139428b` |
+| `AnxOS-Agent-2.0-build219.deb` | `c35d4d0a387449d1fd86ba5fc39448bfe34dd7e5c0aacbd95c2d7becc049d148` |
+| `latest.yml` | `25728b0ef8b615ef46767cc29f2626d982a8acbe631551f457b568715b3a0c5d` |
+
+- Setup and portable: Authenticode Valid, timestamped, `CN=Anjo ROSIMO,
+  O=Anjo ROSIMO`, issuer Microsoft ID Verified CS EOC CA 04 (as RC1). CI
+  verified the embedded engine's signature.
+- Setup is 1,304 bytes larger than RC1's. `latest.yml` matches Setup's SHA-512
+  and size. The Agent's `.sha256` file matches the package.
+- Agent package against published Build 218 (WSL Ubuntu 24.04):
+  - Byte-identical: `postinst`, `prerm`, `postrm`, the unit, the sudoers rule,
+    `agent.env.example`, `/usr/bin/anxos-agent` and the bundled Node runtime.
+  - Changed: `update-helper` (the dual-name change).
+  - Same 5 new files as RC1. Nothing removed.
+  - No CR byte in any text file.
+  - `agent-release.json` reports `2.0-build219` from `3de72fe4`, clean tree.
+- Downloaded to `%LOCALAPPDATA%\AnxHost-RC\build219-rc2-run46956543926`.
 
 ## Deferred, honestly
 
