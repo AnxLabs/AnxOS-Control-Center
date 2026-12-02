@@ -237,6 +237,25 @@ static validation, RC validation (452/452 on Linux), Windows (signed), Linux.
     fail on `5f10940e`). `relay-provider-smoke` R2 was ported: it had
     asserted the repository path.
 
+### Validation for RC2 (2026-12-02)
+
+| Check | Result |
+| --- | --- |
+| `RC_FAIL_FAST=0 npm run rc:validate` on `905d0111` | **PASS 452/452** |
+| `npm run qa:release` on `905d0111` | **FAIL** at `ssh-key-setup-smoke` (121 passed before it): "Malformed OpenSSH private key" |
+| `npm run qa:release` on `c3a47f13` | **PASS 160/160** (1322 s), including `git diff --check` |
+
+The `qa:release` failure was a test fixture. K7 generated its second host key
+with raw ssh2 `generateKeyPairSync`, which gives an unusable ed25519 key about
+1 run in 222 (Build 216-G, K10); the product already uses the checked
+generator. `c3a47f13` uses the checked generator there. New check K11 fails
+on the old file (2 raw generations). The smoke then passed 6 runs in a row.
+
+During these runs the real Local Agent logged 15 refused requests, in groups
+of 3 to 6, one group per real-app UI pass. These are the UI tests' known
+residual from code with its own 47131 default (see the 2026-11-14 lesson).
+The hermetic smokes contributed none.
+
 ## Deferred, honestly
 
 - Relay internet acceptance (five criteria in `SELF_HOSTED_EDGE.md`).
