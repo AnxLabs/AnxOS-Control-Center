@@ -16,7 +16,7 @@ earlier builds, kept unchanged as the record.
 | Field | Value |
 | --- | --- |
 | Product | **AnxHost Control Center v2.0 Build 219** |
-| Status | Plan written 2026-12-01 from the owner's Build 219 brief, after 219-0 context recovery (section 1). Work proceeds as local checkpoint commits and stops at the signed RC1 approval gate. Record: `docs/HANDOFF_BUILD219.md`. |
+| Status | Plan written 2026-12-01 from the owner's Build 219 brief, after 219-0 context recovery (section 1). 219-A, 219-B, 219-C stage 1, 219-D and the 219-E version and documents done as local checkpoint commits; 219-C stage 0 prepared and waiting for the owner's approval to create the test repository; 219-E gate passed (rc:validate 451/451, qa:release 160/160). Stopped at the signed RC1 approval gate. Record: `docs/HANDOFF_BUILD219.md`. |
 | Baseline | `origin/dev` at `9bf3c00f` ("plan the Releases repository rename for Build 219"), which is `v2.0-build218` (tag on RC1 `dbd9f80d`) plus the publication record, the source-repository rename (`d6f0b660`) and the rename plan. `release.json`: 2.0 Build 218 Private Alpha. |
 | Development branch | `claude/anxhost-build-219-blueprints-ec7aac`. The worktree started on an old Build 210 commit (`8745dcce`, an ancestor of `dev`); it was fast-forwarded to `9bf3c00f` with `git merge --ff-only` (no history lost, nothing reset). |
 | Governing protocol | `AGENTS.md` (ADP) |
