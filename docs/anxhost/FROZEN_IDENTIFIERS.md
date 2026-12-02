@@ -153,16 +153,19 @@ document stops listing a check ID.
 | --- | --- | --- | --- |
 | FI-UPD-01 | official site origin (sign-in host allowlist, update fallback) | `const OFFICIAL_SITE_ORIGIN = "https://anxoscontrolcenter.org";` | `src/shared/officialSite.js` |
 | FI-UPD-02 | release website URL | `const RELEASE_WEBSITE_URL = "https://anxoscontrolcenter.org";` | `src/shared/releaseConfig.js` |
-| FI-UPD-03 | desktop update repository | `const DEFAULT_UPDATE_REPOSITORY = "AnxLabs/AnxOS-Control-Center-Releases";` | `src/services/updateManager.js` |
+| FI-UPD-03 | desktop update repository, legacy name (Build 219: tried after the new name answers 404 or nothing; see FI-UPD-13) | `const LEGACY_RELEASE_REPOSITORY = "AnxLabs/AnxOS-Control-Center-Releases";` | `src/shared/releaseRepository.js` |
 | FI-UPD-04 | update manifest URL | `/releases/latest/download/update-manifest.json` | `src/services/updateManager.js` |
 | FI-UPD-05 | installer asset preference (NSIS setup first) | `[/setup.*\.exe$/i, /installer.*\.exe$/i, /control-center-setup.*\.exe$/i,` | `src/services/updateManager.js` |
-| FI-UPD-06 | Agent release download base | `const DEFAULT_RELEASE_BASE_URL = "https://github.com/AnxLabs/AnxOS-Control-Center-Releases/releases/download";` | `src/services/packageAgentUpdateService.js` |
+| FI-UPD-06 | Agent release download base, legacy name (Build 219: from FI-UPD-03, after the new name) | `const DEFAULT_RELEASE_BASE_URL = releaseDownloadBase(LEGACY_RELEASE_REPOSITORY);` | `src/services/packageAgentUpdateService.js` |
 | FI-UPD-07 | website download worker repository | `AnxLabs/AnxOS-Control-Center-Releases` | `website/_worker.js` |
 | FI-UPD-08 | Supabase project and account function | `https://arqfbxstobusuamlizyq.functions.supabase.co/anxos-account` | `website/account-config.js` |
 | FI-UPD-09 | Supabase CurseForge proxy function | `https://arqfbxstobusuamlizyq.functions.supabase.co/anxos-marketplace-curseforge` | `website/marketplace-config.js` |
 | FI-UPD-10 | Supabase account function source folder | `(file must exist)` | `supabase/functions/anxos-account/index.ts` |
 | FI-UPD-11 | Supabase CurseForge function source folder | `(file must exist)` | `supabase/functions/anxos-marketplace-curseforge/index.ts` |
 | FI-UPD-12 | primary website origin (Build 217; approved beside FI-UPD-01) | `const PRIMARY_SITE_ORIGIN = "https://anxhost.anxlabs.net";` | `src/shared/officialSite.js` |
+| FI-UPD-13 | Releases repository's planned new name (Build 219; the planned rename, tried first, beside FI-UPD-03) | `const PRIMARY_RELEASE_REPOSITORY = "AnxLabs/AnxHost-Control-Center-Releases";` | `src/shared/releaseRepository.js` |
+| FI-UPD-14 | Linux update helper's legacy release base (Build 219: after the new name) | `DEFAULT_RELEASE_BASE_URL=https://github.com/AnxLabs/AnxOS-Control-Center-Releases/releases/download` | `packaging/agent-deb/update-helper` |
+| FI-UPD-15 | Agent CLI update check's legacy source (Build 219: after the new name) | `const DEFAULT_SOURCE = latestReleaseApiUrl(LEGACY_RELEASE_REPOSITORY);` | `agent/src/services/agentUpdateCheck.js` |
 
 ## Not frozen (expected to change in Build 216)
 

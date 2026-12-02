@@ -34,7 +34,14 @@
 // suspended so no other service restarts, and services that still use
 // replaced libraries are reported instead of restarted.
 
-const DEFAULT_RELEASE_BASE_URL = "https://github.com/AnxLabs/AnxOS-Control-Center-Releases/releases/download";
+const { LEGACY_RELEASE_REPOSITORY, OFFICIAL_RELEASE_REPOSITORIES, releaseDownloadBase, withRepositoryFallback } = require("../shared/releaseRepository");
+
+// FI-UPD-06 (Build 219): the release is read under the Releases repository's
+// new name first and under the legacy name only after a 404 or no answer
+// (src/shared/releaseRepository.js). An explicit releaseBaseUrl is the only
+// base tried. The node's own update helper keeps its own list.
+const DEFAULT_RELEASE_BASE_URL = releaseDownloadBase(LEGACY_RELEASE_REPOSITORY);
+const DEFAULT_RELEASE_BASE_URLS = Object.freeze(OFFICIAL_RELEASE_REPOSITORIES.map(releaseDownloadBase));
 const PACKAGE_NAME = "anxos-agent";
 const UPDATE_HELPER_PATH = "/usr/lib/anxos-agent/update-helper";
 const DEFAULT_HELPER_TIMEOUT_MS = 900000;
@@ -97,13 +104,17 @@ async function defaultFetchText(url) {
 
 // The digest comes from the Desktop's own HTTPS read of the release's
 // SHA256SUMS, never from a file the node downloaded.
-async function resolveReleasePackage(build, { fetchText = defaultFetchText, releaseBaseUrl = DEFAULT_RELEASE_BASE_URL } = {}) {
+async function resolveReleasePackage(build, { fetchText = defaultFetchText, releaseBaseUrl = "" } = {}) {
   const tag = releaseTagForBuild(build);
   const fileName = agentDebName(build);
-  const sumsUrl = `${releaseBaseUrl}/${tag}/SHA256SUMS`;
+  const bases = releaseBaseUrl ? [releaseBaseUrl] : [...DEFAULT_RELEASE_BASE_URLS];
   let sums;
+  let base;
   try {
-    sums = parseSha256Sums(await fetchText(sumsUrl));
+    // The package URL comes from the same base that served SHA256SUMS.
+    const answer = await withRepositoryFallback(bases, async (candidate) => fetchText(`${candidate}/${tag}/SHA256SUMS`));
+    base = answer.repository;
+    sums = parseSha256Sums(answer.value);
   } catch (error) {
     return { ok: false, tag, fileName, code: "AGENT_PACKAGE_RELEASE_UNAVAILABLE", message: `The ${tag} release or its SHA256SUMS could not be read (${error.message}).` };
   }
@@ -111,7 +122,7 @@ async function resolveReleasePackage(build, { fetchText = defaultFetchText, rele
   if (!sha256) {
     return { ok: false, tag, fileName, code: "AGENT_PACKAGE_NOT_IN_RELEASE", message: `The ${tag} release does not list ${fileName} in SHA256SUMS.` };
   }
-  return { ok: true, tag, fileName, sha256, url: `${releaseBaseUrl}/${tag}/${fileName}` };
+  return { ok: true, tag, fileName, sha256, url: `${base}/${tag}/${fileName}` };
 }
 
 function buildPreflightCommand(unitName = PACKAGE_NAME) {

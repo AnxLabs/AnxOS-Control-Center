@@ -17,8 +17,14 @@ const fs = require("fs");
 const path = require("path");
 
 const packageJson = require("../../package.json");
+const { LEGACY_RELEASE_REPOSITORY, OFFICIAL_RELEASE_REPOSITORIES } = require("../../../src/shared/releaseRepository");
 
-const DEFAULT_SOURCE = "https://api.github.com/repos/AnxLabs/AnxOS-Control-Center-Releases/releases/latest";
+// Build 219: the Releases repository's new name first, the legacy name only
+// after a 404 or no answer (src/shared/releaseRepository.js). An explicit
+// source (option or ANXOS_AGENT_UPDATE_SOURCE) is the only one tried.
+const latestReleaseApiUrl = (repository) => `https://api.github.com/repos/${repository}/releases/latest`;
+const DEFAULT_SOURCE = latestReleaseApiUrl(LEGACY_RELEASE_REPOSITORY);
+const DEFAULT_SOURCES = Object.freeze(OFFICIAL_RELEASE_REPOSITORIES.map(latestReleaseApiUrl));
 const DEB_ASSET_PATTERN = /^AnxOS-Agent-.*\.deb$/;
 const RELEASE_IDENTITY_FILENAME = "agent-release.json";
 const RELEASE_IDENTITY_ENV = "ANXOS_AGENT_RELEASE_PATH";
@@ -277,7 +283,9 @@ async function checkForUpdate(options = {}) {
   const env = options.env || process.env;
   const fetchImpl = options.fetchImpl || globalThis.fetch;
   const runtimeVersion = trim(options.currentVersion) || getCurrentVersion();
-  const source = trim(options.source) || trim(env.ANXOS_AGENT_UPDATE_SOURCE) || DEFAULT_SOURCE;
+  const explicitSource = trim(options.source) || trim(env.ANXOS_AGENT_UPDATE_SOURCE);
+  const sources = explicitSource ? [explicitSource] : [...DEFAULT_SOURCES];
+  let source = sources[0];
   const timeoutMs = Number.parseInt(options.timeoutMs, 10) > 0 ? Number.parseInt(options.timeoutMs, 10) : DEFAULT_TIMEOUT_MS;
   const identity = options.releaseIdentity === undefined
     ? readAgentReleaseIdentity({ env, path: options.releaseIdentityPath })
@@ -301,20 +309,35 @@ async function checkForUpdate(options = {}) {
     return { ...base, state: "unknown", reason: "The update source is not a valid URL.", reachable: false };
   }
 
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  const request = async (url) => {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    try {
+      return { response: await fetchImpl(url, {
+        headers: { accept: "application/vnd.github+json", "user-agent": "anxos-agent-cli" },
+        signal: controller.signal,
+      }) };
+    } catch (error) {
+      return { error };
+    } finally {
+      clearTimeout(timer);
+    }
+  };
   let response;
-  try {
-    response = await fetchImpl(source, {
-      headers: { accept: "application/vnd.github+json", "user-agent": "anxos-agent-cli" },
-      signal: controller.signal,
-    });
-  } catch (error) {
-    clearTimeout(timer);
-    const code = error?.name === "AbortError" ? "timeout" : error?.cause?.code || error?.code || error?.message || "network error";
-    return { ...base, state: "unknown", reason: `The release source is unreachable (${String(code)}).`, reachable: false };
-  } finally {
-    clearTimeout(timer);
+  for (let index = 0; index < sources.length; index += 1) {
+    source = sources[index];
+    base.source = source;
+    const attempt = await request(source);
+    const last = index === sources.length - 1;
+    // Only "not found" and "no answer" move on to the legacy name.
+    if (!last && (attempt.error || attempt.response?.status === 404)) continue;
+    if (attempt.error) {
+      const error = attempt.error;
+      const code = error?.name === "AbortError" ? "timeout" : error?.cause?.code || error?.code || error?.message || "network error";
+      return { ...base, state: "unknown", reason: `The release source is unreachable (${String(code)}).`, reachable: false };
+    }
+    response = attempt.response;
+    break;
   }
 
   if (!response.ok) {
@@ -356,6 +379,7 @@ async function checkForUpdate(options = {}) {
 
 module.exports = {
   DEFAULT_SOURCE,
+  DEFAULT_SOURCES,
   checkForUpdate,
   compareArtifactVersions,
   compareVersions,

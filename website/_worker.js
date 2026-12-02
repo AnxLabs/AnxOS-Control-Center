@@ -6,7 +6,21 @@ const ASSET_MATCHERS = {
   "linux-agent-deb": (name) => /\.deb$/i.test(name) && /agent/i.test(name),
 };
 const OFFICIAL_RELEASE_REPOSITORY = "AnxLabs/AnxOS-Control-Center-Releases";
-const RELEASE_DOWNLOAD_PREFIX = `https://github.com/${OFFICIAL_RELEASE_REPOSITORY}/releases/download/`;
+// Build 219: the Releases repository's planned new name
+// (docs/anxhost/RELEASES_REPOSITORY_RENAME_PLAN.md). Assets are accepted under
+// either exact name, because after the rename GitHub answers the old name
+// with links under the new one. Discovery stays on the configured name (the
+// legacy name by default) until the owner switches it at the rename, so no
+// download spends an extra GitHub API request on a name that doesn't exist yet.
+const PRIMARY_RELEASE_REPOSITORY = "AnxLabs/AnxHost-Control-Center-Releases";
+const OFFICIAL_RELEASE_REPOSITORIES = [PRIMARY_RELEASE_REPOSITORY, OFFICIAL_RELEASE_REPOSITORY];
+const RELEASE_DOWNLOAD_PREFIXES = OFFICIAL_RELEASE_REPOSITORIES.map((name) => `https://github.com/${name}/releases/download/`);
+
+// The configured Releases repository, or null for any other name.
+function configuredReleaseRepository(env = {}) {
+  const value = String(env.ANXOS_RELEASE_REPOSITORY || env.ANXOS_GITHUB_REPOSITORY || OFFICIAL_RELEASE_REPOSITORY).trim();
+  return OFFICIAL_RELEASE_REPOSITORIES.includes(value) ? value : null;
+}
 
 // GitHub's API allows 60 unauthenticated requests an hour per IP, and the
 // Worker's outbound IPs are shared, so an uncached lookup per download was
@@ -24,7 +38,8 @@ function json(body, status, extraHeaders = {}) {
 }
 
 function isOfficialAssetUrl(value) {
-  return String(value || "").startsWith(RELEASE_DOWNLOAD_PREFIX);
+  const url = String(value || "");
+  return RELEASE_DOWNLOAD_PREFIXES.some((prefix) => url.startsWith(prefix));
 }
 
 function edgeCache() {
@@ -74,7 +89,7 @@ async function loadReleases(request, env, ctx) {
   if (env.ANXOS_GITHUB_TOKEN) headers.authorization = `Bearer ${env.ANXOS_GITHUB_TOKEN}`;
   let status = 0;
   try {
-    const response = await fetch(`https://api.github.com/repos/${OFFICIAL_RELEASE_REPOSITORY}/releases?per_page=20`, { headers });
+    const response = await fetch(`https://api.github.com/repos/${configuredReleaseRepository(env) || OFFICIAL_RELEASE_REPOSITORY}/releases?per_page=20`, { headers });
     status = response.status;
     if (response.ok) {
       const releases = await response.json();
@@ -121,9 +136,7 @@ async function latestDownload(request, env, platform, ctx) {
   try {
     allowPrerelease = ["1", "true", "yes"].includes(String(new URL(request.url).searchParams.get("prerelease") || "").toLowerCase());
   } catch {}
-  const configured = env.ANXOS_RELEASE_REPOSITORY || env.ANXOS_GITHUB_REPOSITORY || OFFICIAL_RELEASE_REPOSITORY;
-  const match = String(configured).trim().match(/^([^/]+)\/([^/]+)$/);
-  if (!match || `${match[1]}/${match[2]}` !== OFFICIAL_RELEASE_REPOSITORY) return json({ error: "release_repository_not_configured" }, 500);
+  if (!configuredReleaseRepository(env)) return json({ error: "release_repository_not_configured" }, 500);
   const loaded = await loadReleases(request, env, ctx);
   let location = loaded.releases ? pickAsset(loaded.releases, select, allowPrerelease)?.browser_download_url : null;
   if (!location && loaded.error && !allowPrerelease) location = await stableAssetFromConfig(request, env, select);

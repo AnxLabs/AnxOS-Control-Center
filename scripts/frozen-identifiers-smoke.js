@@ -96,16 +96,19 @@ const CHECKS = [
   // Domains, services and update endpoints
   { id: "FI-UPD-01", what: "official site origin (sign-in host allowlist, update fallback)", file: "src/shared/officialSite.js", contains: "const OFFICIAL_SITE_ORIGIN = \"https://anxoscontrolcenter.org\";" },
   { id: "FI-UPD-02", what: "release website URL", file: "src/shared/releaseConfig.js", contains: "const RELEASE_WEBSITE_URL = \"https://anxoscontrolcenter.org\";" },
-  { id: "FI-UPD-03", what: "desktop update repository", file: "src/services/updateManager.js", contains: "const DEFAULT_UPDATE_REPOSITORY = \"AnxLabs/AnxOS-Control-Center-Releases\";" },
+  { id: "FI-UPD-03", what: "desktop update repository, legacy name", file: "src/shared/releaseRepository.js", contains: "const LEGACY_RELEASE_REPOSITORY = \"AnxLabs/AnxOS-Control-Center-Releases\";" },
   { id: "FI-UPD-04", what: "update manifest URL", file: "src/services/updateManager.js", contains: "/releases/latest/download/update-manifest.json" },
   { id: "FI-UPD-05", what: "installer asset preference (NSIS setup first)", file: "src/services/updateManager.js", contains: "[/setup.*\\.exe$/i, /installer.*\\.exe$/i, /control-center-setup.*\\.exe$/i," },
-  { id: "FI-UPD-06", what: "Agent release download base", file: "src/services/packageAgentUpdateService.js", contains: "const DEFAULT_RELEASE_BASE_URL = \"https://github.com/AnxLabs/AnxOS-Control-Center-Releases/releases/download\";" },
+  { id: "FI-UPD-06", what: "Agent release download base, legacy name", file: "src/services/packageAgentUpdateService.js", contains: "const DEFAULT_RELEASE_BASE_URL = releaseDownloadBase(LEGACY_RELEASE_REPOSITORY);" },
   { id: "FI-UPD-07", what: "website download worker repository", file: "website/_worker.js", contains: "AnxLabs/AnxOS-Control-Center-Releases" },
   { id: "FI-UPD-08", what: "Supabase project and account function", file: "website/account-config.js", contains: "https://arqfbxstobusuamlizyq.functions.supabase.co/anxos-account" },
   { id: "FI-UPD-09", what: "Supabase CurseForge proxy function", file: "website/marketplace-config.js", contains: "https://arqfbxstobusuamlizyq.functions.supabase.co/anxos-marketplace-curseforge" },
   { id: "FI-UPD-10", what: "Supabase account function source folder", file: "supabase/functions/anxos-account/index.ts", contains: "" },
   { id: "FI-UPD-11", what: "Supabase CurseForge function source folder", file: "supabase/functions/anxos-marketplace-curseforge/index.ts", contains: "" },
   { id: "FI-UPD-12", what: "primary website origin (Build 217; approved beside FI-UPD-01)", file: "src/shared/officialSite.js", contains: "const PRIMARY_SITE_ORIGIN = \"https://anxhost.anxlabs.net\";" },
+  { id: "FI-UPD-13", what: "Releases repository's planned new name (Build 219; beside FI-UPD-03)", file: "src/shared/releaseRepository.js", contains: "const PRIMARY_RELEASE_REPOSITORY = \"AnxLabs/AnxHost-Control-Center-Releases\";" },
+  { id: "FI-UPD-14", what: "Linux update helper's legacy release base", file: "packaging/agent-deb/update-helper", contains: "DEFAULT_RELEASE_BASE_URL=https://github.com/AnxLabs/AnxOS-Control-Center-Releases/releases/download" },
+  { id: "FI-UPD-15", what: "Agent CLI update check's legacy source", file: "agent/src/services/agentUpdateCheck.js", contains: "const DEFAULT_SOURCE = latestReleaseApiUrl(LEGACY_RELEASE_REPOSITORY);" },
 ];
 
 function main() {

@@ -12,11 +12,20 @@ const { sanitize, sanitizeForDiagnostics } = require("../shared/redaction");
 const { getReleaseInfo, normalizeChannel: normalizeReleaseChannel } = require("../shared/releaseConfig");
 const { decideMigrationRecovery, verifyRecoveryPoint } = require("../shared/migrationRecoveryPolicy");
 const { verifyInstallerSignature } = require("../shared/installerSignature");
+const { LEGACY_RELEASE_REPOSITORY, releaseRepositories, withRepositoryFallback } = require("../shared/releaseRepository");
 
-const DEFAULT_UPDATE_REPOSITORY = "AnxLabs/AnxOS-Control-Center-Releases";
-const UPDATE_REPOSITORY = normalizeUpdateRepository(process.env.ANXOS_UPDATE_REPOSITORY) || DEFAULT_UPDATE_REPOSITORY;
-const UPDATE_RELEASES_URL = `https://api.github.com/repos/${UPDATE_REPOSITORY}/releases?per_page=20`;
-const UPDATE_LATEST_RELEASE_URL = `https://api.github.com/repos/${UPDATE_REPOSITORY}/releases/latest`;
+// Build 219 (FI-UPD-03): the Releases repository by both names, new first;
+// the legacy name is tried only after a 404 or no answer
+// (src/shared/releaseRepository.js). ANXOS_UPDATE_REPOSITORY, when valid,
+// is the only repository tried.
+const UPDATE_REPOSITORY_OVERRIDE = normalizeUpdateRepository(process.env.ANXOS_UPDATE_REPOSITORY);
+const UPDATE_REPOSITORIES = releaseRepositories(UPDATE_REPOSITORY_OVERRIDE);
+// Release pages opened in the browser use the name that exists until the
+// rename; GitHub redirects it afterwards.
+const UPDATE_REPOSITORY = UPDATE_REPOSITORY_OVERRIDE || LEGACY_RELEASE_REPOSITORY;
+const releasesUrlFor = (repository) => `https://api.github.com/repos/${repository}/releases?per_page=20`;
+const latestReleaseUrlFor = (repository) => `https://api.github.com/repos/${repository}/releases/latest`;
+const manifestUrlFor = (repository) => `https://github.com/${repository}/releases/latest/download/update-manifest.json`;
 // 217-C: the primary website first, then the legacy one (which keeps serving
 // config.js for every installed build).
 const WEBSITE_CONFIG_URLS = [
@@ -24,10 +33,11 @@ const WEBSITE_CONFIG_URLS = [
   `${PRIMARY_SITE_ORIGIN}/config.js`,
   `${OFFICIAL_SITE_ORIGIN}/config.js`,
 ].filter(isProductionSafeMetadataUrl);
+// Explicit manifest overrides; the Releases repository's manifest
+// (/releases/latest/download/update-manifest.json, FI-UPD-04) follows them.
 const UPDATE_MANIFEST_URLS = [
   process.env.ANXOS_UPDATE_MANIFEST_URL,
   process.env.ANXHUB_UPDATE_MANIFEST_URL,
-  `https://github.com/${UPDATE_REPOSITORY}/releases/latest/download/update-manifest.json`,
 ].filter(isProductionSafeMetadataUrl);
 const UPDATE_STATUS_CHANNEL = "updates:status";
 const UPDATE_CHECK_INTERVAL_MS = 60 * 60 * 1000;
@@ -846,7 +856,7 @@ class UpdateManager extends EventEmitter {
       this.activeRequests.add(request);
       const releaseRequest = () => this.activeRequests.delete(request);
       request.once("close", releaseRequest);
-      request.setTimeout(15000, () => request.destroy(new Error("Update metadata request timed out.")));
+      request.setTimeout(15000, () => request.destroy(Object.assign(new Error("Update metadata request timed out."), { code: "ETIMEDOUT" })));
       request.on("error", reject);
     });
   }
@@ -955,24 +965,25 @@ class UpdateManager extends EventEmitter {
           this.log("Update manifest check failed.", { message: error?.message || String(error), url: safeLogUrl(manifestUrl) }, "warn");
         }
       }
-      try {
-        if (!release) {
-          checkedSources.push(UPDATE_RELEASES_URL);
-          release = pickLatestPublishedRelease(await this.requestJson(UPDATE_RELEASES_URL));
-          sourceUrl = UPDATE_RELEASES_URL;
-        }
-      } catch (error) {
-        this.log("GitHub release check failed.", { message: error?.message || String(error), url: safeLogUrl(UPDATE_RELEASES_URL) }, error?.statusCode === 404 ? "warn" : "error");
-      }
-      if (!release) {
+      // Each Releases-repository source tries the new name, then the legacy
+      // name only after a 404 or no answer.
+      const fromRepositories = async (label, urlFor, read) => {
         try {
-          checkedSources.push(UPDATE_LATEST_RELEASE_URL);
-          release = await this.requestJson(UPDATE_LATEST_RELEASE_URL);
-          sourceUrl = UPDATE_LATEST_RELEASE_URL;
+          const answer = await withRepositoryFallback(UPDATE_REPOSITORIES, async (repository) => {
+            const url = urlFor(repository);
+            checkedSources.push(url);
+            return { url, value: await read(url) };
+          }, { onFallback: ({ from, to, status, code }) => this.log("Release repository not found under its new name; trying the legacy name.", { from, to, status, code }, "warn") });
+          sourceUrl = answer.value.url;
+          return answer.value.value;
         } catch (error) {
-          this.log("GitHub latest release check failed.", { message: error?.message || String(error), url: safeLogUrl(UPDATE_LATEST_RELEASE_URL) }, error?.statusCode === 404 ? "warn" : "error");
+          this.log(`${label} failed.`, { message: error?.message || String(error) }, error?.statusCode === 404 ? "warn" : "error");
+          return null;
         }
-      }
+      };
+      if (!release) release = await fromRepositories("Update manifest check", manifestUrlFor, async (url) => normalizeManifestRelease(await this.requestJson(url), url));
+      if (!release) release = await fromRepositories("GitHub release check", releasesUrlFor, async (url) => pickLatestPublishedRelease(await this.requestJson(url)));
+      if (!release) release = await fromRepositories("GitHub latest release check", latestReleaseUrlFor, (url) => this.requestJson(url));
       if (!release) {
         for (const websiteConfigUrl of WEBSITE_CONFIG_URLS) {
           try {

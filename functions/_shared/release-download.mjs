@@ -1,10 +1,14 @@
 const DEFAULT_RELEASE_REPOSITORY = "AnxLabs/AnxOS-Control-Center-Releases";
+// Build 219: either exact name of the Releases repository is accepted
+// (website/_worker.js explains why discovery stays on the configured one).
+const PRIMARY_RELEASE_REPOSITORY = "AnxLabs/AnxHost-Control-Center-Releases";
+const OFFICIAL_RELEASE_REPOSITORIES = [PRIMARY_RELEASE_REPOSITORY, DEFAULT_RELEASE_REPOSITORY];
 const REQUEST_TIMEOUT_MS = 9000;
 
 function repositoryFromEnv(env = {}) {
   const value = String(env.ANXOS_RELEASE_REPOSITORY || env.ANXOS_GITHUB_REPOSITORY || DEFAULT_RELEASE_REPOSITORY).trim();
   const [owner, repo] = value.replace(/^https:\/\/github\.com\//, "").replace(/\.git$/i, "").split("/");
-  if (`${owner}/${repo}` !== DEFAULT_RELEASE_REPOSITORY) return null;
+  if (!OFFICIAL_RELEASE_REPOSITORIES.includes(`${owner}/${repo}`)) return null;
   return { owner, repo, repositoryUrl: `https://github.com/${owner}/${repo}` };
 }
 
@@ -22,10 +26,10 @@ function json(body, status = 200, headers = {}) {
 function isExpectedAssetUrl(value, repository) {
   try {
     const parsed = new URL(value);
-    return `${repository?.owner}/${repository?.repo}` === DEFAULT_RELEASE_REPOSITORY &&
+    return OFFICIAL_RELEASE_REPOSITORIES.includes(`${repository?.owner}/${repository?.repo}`) &&
       parsed.protocol === "https:" &&
       parsed.hostname === "github.com" &&
-      parsed.pathname.startsWith(`/${repository.owner}/${repository.repo}/releases/download/`);
+      OFFICIAL_RELEASE_REPOSITORIES.some((name) => parsed.pathname.startsWith(`/${name}/releases/download/`));
   } catch {
     return false;
   }

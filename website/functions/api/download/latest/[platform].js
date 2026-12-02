@@ -9,7 +9,15 @@ const PLATFORM_ASSETS = {
   "linux-agent-deb": (name) => /\.deb$/i.test(name) && /agent/i.test(name),
 };
 const OFFICIAL_RELEASE_REPOSITORY = "AnxLabs/AnxOS-Control-Center-Releases";
-const RELEASE_DOWNLOAD_PREFIX = `https://github.com/${OFFICIAL_RELEASE_REPOSITORY}/releases/download/`;
+// Build 219: the Releases repository's planned new name
+// (docs/anxhost/RELEASES_REPOSITORY_RENAME_PLAN.md). Assets are accepted under
+// either exact name, because after the rename GitHub answers the old name
+// with links under the new one. Discovery stays on the configured name (the
+// legacy name by default) until the owner switches it at the rename, so no
+// download spends an extra GitHub API request on a name that doesn't exist yet.
+const PRIMARY_RELEASE_REPOSITORY = "AnxLabs/AnxHost-Control-Center-Releases";
+const OFFICIAL_RELEASE_REPOSITORIES = [PRIMARY_RELEASE_REPOSITORY, OFFICIAL_RELEASE_REPOSITORY];
+const RELEASE_DOWNLOAD_PREFIXES = OFFICIAL_RELEASE_REPOSITORIES.map((name) => `https://github.com/${name}/releases/download/`);
 const RELEASES_FRESH_MS = 5 * 60 * 1000;
 const RELEASES_STALE_MS = 7 * 24 * 60 * 60 * 1000;
 const RELEASES_CACHE_PATH = "/__anx-cache/github-releases-v1";
@@ -17,7 +25,7 @@ const RELEASES_CACHE_PATH = "/__anx-cache/github-releases-v1";
 function repositoryFromEnv(env) {
   const value = env.ANXOS_RELEASE_REPOSITORY || env.ANXOS_GITHUB_REPOSITORY || OFFICIAL_RELEASE_REPOSITORY;
   const match = String(value).trim().match(/^([^/]+)\/([^/]+)$/);
-  return match && `${match[1]}/${match[2]}` === OFFICIAL_RELEASE_REPOSITORY ? { owner: match[1], repo: match[2] } : null;
+  return match && OFFICIAL_RELEASE_REPOSITORIES.includes(`${match[1]}/${match[2]}`) ? { owner: match[1], repo: match[2] } : null;
 }
 
 function json(body, status, extraHeaders = {}) {
@@ -28,7 +36,8 @@ function json(body, status, extraHeaders = {}) {
 }
 
 function isOfficialAssetUrl(value) {
-  return String(value || "").startsWith(RELEASE_DOWNLOAD_PREFIX);
+  const url = String(value || "");
+  return RELEASE_DOWNLOAD_PREFIXES.some((prefix) => url.startsWith(prefix));
 }
 
 async function loadReleases(request, env, repository, waitUntil) {

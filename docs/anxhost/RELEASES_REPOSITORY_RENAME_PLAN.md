@@ -1,6 +1,7 @@
 # Renaming the Releases repository (planned for Build 219)
 
-**Status: plan only.** Nothing has been renamed or created. The owner asked on
+**Status: stage 1 built in Build 219 (not yet released); stages 0 and 2 not
+started.** Nothing has been renamed or created. The owner asked on
 2026-11-28 to plan renaming `AnxLabs/AnxOS-Control-Center-Releases` to
 **`AnxLabs/AnxHost-Control-Center-Releases`** for Build 219. Every step that
 creates, renames or publishes something needs the owner's approval when it is
@@ -82,6 +83,51 @@ Build 219 is released as usual (signed RC, acceptance with `confirmed`, then
 `🚀 publish`). Before the rename, Build 219 clients make one extra request
 (404 on the new name, then the old one); the hourly check stays far below
 GitHub's unauthenticated limit of 60 requests an hour.
+
+### What Build 219 actually did (2026-12-01)
+
+One rule for every client, in `src/shared/releaseRepository.js`: the new name
+first; the legacy name only after **404 or no answer** (DNS, refused, reset,
+timeout). Any other answer (401, 403, 5xx, a manifest or SHA256SUMS that fails
+validation) is final for that source and is never retried under the other
+name. Signature, publisher pin and SHA-256 checks run on whatever was
+downloaded, whichever name served it. An explicit override
+(`ANXOS_UPDATE_REPOSITORY`, `ANXOS_AGENT_UPDATE_SOURCE`, a `releaseBaseUrl`,
+`RELEASE_BASE_URL` in `/etc/anxos-agent/update-helper.conf`) is the only
+source tried.
+
+| Client | Change |
+| --- | --- |
+| Desktop updater | Manifest, Releases API and latest-release API each try new, then legacy |
+| Desktop Agent package update | SHA256SUMS new, then legacy; the package URL uses the name that served SHA256SUMS |
+| Agent CLI check | `DEFAULT_SOURCES` new, then legacy |
+| Linux update helper | `RELEASE_BASE_URLS` new, then legacy; the HTTP status curl reports decides (404 or 000 moves on) |
+| Website (worker, Pages Function, download page) | Accepts configuration and asset links under **either exact name**; a third name is refused |
+
+Deviations from the table above, on purpose:
+
+- **Browser links stay on the legacy name** (Help link, release pages from the
+  updater, AnxHost Setup's link). The new name answers 404 until the rename,
+  and GitHub redirects the old name afterwards.
+- **Website discovery stays on the configured name** (legacy by default).
+  Trying the new name first would spend an extra unauthenticated GitHub API
+  request on every uncached download before the rename, and a rate-limit 403
+  is final. At stage 2 the owner sets `ANXOS_RELEASE_REPOSITORY` (or
+  regenerates `config.js`) to the new name; no code change is needed.
+- **Publishing is unchanged until stage 2**: workflows,
+  `src/shared/releaseConfig.js` (`releaseRepository` in build metadata),
+  `write-update-manifest.js`, `sync-website-release.js`,
+  `verify-website-config-vs-stable.js` and `website-launch-check.js` still
+  name the legacy repository, because releases are published there until it
+  is renamed. They move in the stage 2 change.
+- Installed Agents up to Build 218 keep their own update helper, which knows
+  only the legacy name; after the rename they depend on GitHub's redirect, as
+  stage 0 must prove.
+
+Frozen identifiers: FI-UPD-03 and FI-UPD-06 now point at the legacy constant;
+FI-UPD-13 (new name), FI-UPD-14 (helper) and FI-UPD-15 (Agent CLI) were added.
+Regression: `scripts/release-repository-fallback-smoke.js` F1–F6 (each client
+fails it on the Build 218 code).
 
 ## Stage 2: rename (owner approval, after Build 219 has been out for a while)
 

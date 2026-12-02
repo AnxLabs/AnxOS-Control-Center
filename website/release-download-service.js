@@ -7,9 +7,16 @@
   const ARTIFACT_ORDER = ["windows-setup", "windows-portable", "windows-msi", "linux-appimage", "linux-deb", "linux-agent-deb"];
   const CHECKSUM_PATTERN = /(^sha256sums$|^checksums\.txt$|\.sha256$|sha256)/i;
   const OFFICIAL_RELEASE_REPOSITORY = Object.freeze({ owner: "AnxLabs", repo: "AnxOS-Control-Center-Releases" });
+  // Build 219: the Releases repository's planned new name. Either exact name
+  // is accepted, so the owner can switch config.js at the rename without a
+  // code change, and links GitHub returns under the new name still download.
+  const OFFICIAL_RELEASE_REPOSITORIES = Object.freeze([
+    Object.freeze({ owner: "AnxLabs", repo: "AnxHost-Control-Center-Releases" }),
+    OFFICIAL_RELEASE_REPOSITORY,
+  ]);
 
   function isOfficialRepository(repository) {
-    return repository?.owner === OFFICIAL_RELEASE_REPOSITORY.owner && repository?.repo === OFFICIAL_RELEASE_REPOSITORY.repo;
+    return OFFICIAL_RELEASE_REPOSITORIES.some((entry) => repository?.owner === entry.owner && repository?.repo === entry.repo);
   }
 
   function trim(value) {
@@ -47,8 +54,8 @@
   function isExpectedAssetUrl(value, repository) {
     try {
       const parsed = new URL(value);
-      const releasePrefix = `/${OFFICIAL_RELEASE_REPOSITORY.owner}/${OFFICIAL_RELEASE_REPOSITORY.repo}/releases/download/`;
-      return isOfficialRepository(repository) && parsed.protocol === "https:" && parsed.hostname === "github.com" && parsed.pathname.startsWith(releasePrefix);
+      return isOfficialRepository(repository) && parsed.protocol === "https:" && parsed.hostname === "github.com" &&
+        OFFICIAL_RELEASE_REPOSITORIES.some((entry) => parsed.pathname.startsWith(`/${entry.owner}/${entry.repo}/releases/download/`));
     } catch {
       return false;
     }
@@ -342,6 +349,7 @@
     ARTIFACT_ORDER,
     CACHE_TTL_MS,
     OFFICIAL_RELEASE_REPOSITORY,
+    OFFICIAL_RELEASE_REPOSITORIES,
     classifyAsset,
     detectPlatform,
     formatBytes,

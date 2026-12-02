@@ -55,6 +55,10 @@ LOG_FILE=/var/log/anxos-agent-update.log
 # so no other user can pre-create or redirect it.
 LOCK_FILE=$STATE_DIR/lock
 CONF_FILE=/etc/anxos-agent/update-helper.conf
+# Build 219: the Releases repository by both names, new first. The legacy
+# name is tried only when the new one answers 404 or doesn't answer; any other
+# answer, and every checksum or package check, is final.
+PRIMARY_RELEASE_BASE_URL=https://github.com/AnxLabs/AnxHost-Control-Center-Releases/releases/download
 DEFAULT_RELEASE_BASE_URL=https://github.com/AnxLabs/AnxOS-Control-Center-Releases/releases/download
 BUILD_PATTERN='^[0-9]{1,4}\.[0-9]{1,4}-build[0-9]{1,6}$'
 MAX_DOWNLOAD_BYTES=$((400 * 1024 * 1024))
@@ -145,10 +149,11 @@ prepare_dirs() {
 
 # The release repository is fixed. A root-owned configuration file nobody
 # else can write may point to another HTTPS mirror (or a loopback HTTP server
-# for testing); anything else is refused. Sets RELEASE_BASE_URL (not printed:
-# a refusal must reach the caller, which it would not from inside $(...)).
+# for testing), which is then the only base tried; anything else is refused.
+# Sets RELEASE_BASE_URLS (not printed: a refusal must reach the caller, which
+# it would not from inside $(...)).
 resolve_release_base_url() {
-  local url=$DEFAULT_RELEASE_BASE_URL
+  local url=""
   if [ -e "$CONF_FILE" ]; then
     if [ -L "$CONF_FILE" ] || [ "$(stat -c %u "$CONF_FILE")" != "0" ] || (( 8#$(stat -c %a "$CONF_FILE") & 8#022 )); then
       fail CONFIG_UNSAFE "$CONF_FILE must be owned by root and not writable by others."
@@ -163,7 +168,11 @@ resolve_release_base_url() {
       esac
     fi
   fi
-  RELEASE_BASE_URL=${url%/}
+  if [ -n "$url" ]; then
+    RELEASE_BASE_URLS=${url%/}
+  else
+    RELEASE_BASE_URLS="$PRIMARY_RELEASE_BASE_URL $DEFAULT_RELEASE_BASE_URL"
+  fi
 }
 
 fetch() {
@@ -173,6 +182,34 @@ fetch() {
     --max-filesize "$MAX_DOWNLOAD_BYTES" -o "$target" "$url"
 }
 
+# Like fetch, but prints the final HTTP status (000 when no answer arrived)
+# so a 404 can be told from a refusal.
+fetch_status() {
+  local url=$1 target=$2 proto='=https'
+  case "$url" in http://127.0.0.1*) proto='=http' ;; esac
+  curl -q --proto "$proto" --proto-redir "$proto" -sSL --retry 2 --connect-timeout 20 --max-time 900     --max-filesize "$MAX_DOWNLOAD_BYTES" -o "$target" -w '%{http_code}' "$url"
+}
+
+# Reads v<build>/SHA256SUMS from the first base that has it and sets
+# RELEASE_BASE_URL to that base, so the package comes from the same place.
+fetch_release_sums() {
+  local tag=$1 base status rc
+  RELEASE_BASE_URL=""
+  for base in $RELEASE_BASE_URLS; do
+    rc=0
+    status=$(fetch_status "$base/$tag/SHA256SUMS" "$WORK_DIR/SHA256SUMS") || rc=$?
+    if [ "$rc" -eq 0 ] && [ "$status" = "200" ]; then
+      RELEASE_BASE_URL=$base
+      return 0
+    fi
+    case "$status" in
+      404|000|"") continue ;;
+    esac
+    return 1
+  done
+  return 1
+}
+
 # Downloads (or reuses a cached, re-verified copy of) the official package for
 # a build and sets DEB_PATH and PACKAGE_SHA256.
 acquire_package() {
@@ -180,8 +217,8 @@ acquire_package() {
   local file="AnxOS-Agent-$build.deb"
   local base expected actual
   resolve_release_base_url
+  fetch_release_sums "v$build" || fail RELEASE_UNAVAILABLE "The v$build release or its SHA256SUMS could not be downloaded."
   base=$RELEASE_BASE_URL
-  fetch "$base/v$build/SHA256SUMS" "$WORK_DIR/SHA256SUMS" || fail RELEASE_UNAVAILABLE "The v$build release or its SHA256SUMS could not be downloaded."
   expected=$(awk -v name="$file" '$2 == name || $2 == "*" name {print tolower($1); exit}' "$WORK_DIR/SHA256SUMS")
   [[ "$expected" =~ ^[0-9a-f]{64}$ ]] || fail NOT_IN_RELEASE "The v$build release does not list $file."
   local cached="$PACKAGES_DIR/$file"

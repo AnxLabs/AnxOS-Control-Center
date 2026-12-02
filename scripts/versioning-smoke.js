@@ -106,8 +106,11 @@ assert(releaseWorkflowSource.includes("validate-release-artifacts.js --directory
 assert(releaseWorkflowSource.includes("ANXOS_RELEASE_REPO_TOKEN") && releaseWorkflowSource.includes("AnxOS-Control-Center-Releases"), "Tagged release workflow must publish to the public release-only repository with the release token.");
 assert(releaseArtifactValidatorSource.includes("SHA256SUMS") && releaseArtifactValidatorSource.includes("localAgentRuntime") && releaseArtifactValidatorSource.includes("forbiddenTextPattern"), "Release artifact validator must enforce checksums, bundled Local Agent metadata, and secret/path redaction.");
 assert(packageSource.includes('"release:artifacts:smoke": "node scripts/validate-release-artifacts.js --fixture"'), "Package scripts must expose release artifact validation smoke coverage.");
-assert(updateManagerSource.includes("AnxOS-Control-Center-Releases"), "Updater must default to the public release-only repository.");
-assert(updateManagerSource.includes("DEFAULT_UPDATE_REPOSITORY") && updateManagerSource.includes("normalizeUpdateRepository(process.env.ANXOS_UPDATE_REPOSITORY)"), "Updater repository overrides must be validated before use.");
+// Build 219: the public release-only repository by both names, new first
+// (src/shared/releaseRepository.js; behaviour in release-repository-fallback-smoke).
+const releaseRepositorySource = fs.readFileSync(path.join(root, "src", "shared", "releaseRepository.js"), "utf8");
+assert(releaseRepositorySource.includes('"AnxLabs/AnxOS-Control-Center-Releases"') && releaseRepositorySource.includes('"AnxLabs/AnxHost-Control-Center-Releases"') && updateManagerSource.includes("releaseRepositories(UPDATE_REPOSITORY_OVERRIDE)") && updateManagerSource.includes("withRepositoryFallback(UPDATE_REPOSITORIES"), "Updater must use the public release-only repository under its new name, then its legacy name.");
+assert(updateManagerSource.includes("normalizeUpdateRepository(process.env.ANXOS_UPDATE_REPOSITORY)"), "Updater repository overrides must be validated before use.");
 assert(updateManagerSource.includes("releases?per_page=20") && updateManagerSource.includes("pickLatestPublishedRelease"), "Updater must discover Private Alpha prereleases instead of relying only on GitHub releases/latest.");
 assert(updateManagerSource.includes("isProductionSafeMetadataUrl") && updateManagerSource.includes("app?.isPackaged !== true") && updateManagerSource.includes('parsed.protocol === "https:"'), "Packaged builds must ignore local or non-HTTPS update metadata overrides.");
 assert(!updateManagerSource.includes("192.168.1.134:8766"), "Updater must not ship a hardcoded local-network manifest fallback.");

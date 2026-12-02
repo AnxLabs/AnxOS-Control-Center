@@ -75,7 +75,8 @@ async function main() {
   assert.strictEqual(helper.DEFAULT_RELEASE_REPOSITORY, RELEASES_REPO, "Pages Functions must default to the official Releases repository.");
   assert.strictEqual(`${RELEASE_REPOSITORY.owner}/${RELEASE_REPOSITORY.repo}`, RELEASES_REPO, "releaseConfig must target the official Releases repository.");
   assert.deepStrictEqual(service.OFFICIAL_RELEASE_REPOSITORY, { owner: "AnxLabs", repo: "AnxOS-Control-Center-Releases" }, "Client renderer must target the official Releases repository.");
-  assert(read("src/services/updateManager.js").includes(RELEASES_REPO), "In-app updater must default to the official Releases repository.");
+  // Build 219: the updater tries the planned new name first, then this one.
+  assert(read("src/shared/releaseRepository.js").includes(`const LEGACY_RELEASE_REPOSITORY = "${RELEASES_REPO}";`) && read("src/services/updateManager.js").includes("LEGACY_RELEASE_REPOSITORY"), "In-app updater must keep the official Releases repository.");
 
   // 2. Stable/latest resolution must never resolve a pre-release RC.
   assert.strictEqual(helper.pickReleaseWithInstaller(releases).tag_name, "v1.9-build199", "Pages Functions stable latest must remain Build 199 while Build 200 is a prerelease.");
