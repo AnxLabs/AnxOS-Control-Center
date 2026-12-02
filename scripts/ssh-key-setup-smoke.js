@@ -240,7 +240,9 @@ const authorizedLines = (home) => {
   {
     const home = fs.mkdtempSync(path.join(root, "home-"));
     const keys = path.join(root, "keys-k7");
-    const otherHostKey = generateKeyPairSync("ed25519").private;
+    // Same K10 rule as the main host key: a raw ssh2 key here failed the
+    // Build 219 release tier ("Malformed OpenSSH private key").
+    const otherHostKey = sshTest.generateUsableEd25519KeyPair().private;
     const { server, port } = await startServer({ hostKey: otherHostKey, home });
     writeConfig({ port, fingerprint });
     const error = await expectFailure(new SshService().setUpKeyAuthentication("lab-anx", { password: PASSWORD, keyDirectory: keys }));
@@ -315,6 +317,14 @@ const authorizedLines = (home) => {
     const protectedKey = sshTest.generateUsableEd25519KeyPair({ comment: "k10", passphrase: "k10 passphrase", cipher: "aes256-ctr", rounds: 4 });
     assert(!(parseKey(protectedKey.private, "k10 passphrase") instanceof Error), "a passphrase key is checked with its passphrase");
     pass("K10 a malformed generated key is never used");
+  }
+  // K11: every key this smoke serves comes from the checked generator; the
+  // only raw ssh2 ed25519 generation left is K10's hunt for a malformed one.
+  {
+    const needle = ["generateKeyPairSync(", '"ed25519")'].join("");
+    const raw = fs.readFileSync(__filename, "utf8").split(needle).length - 1;
+    assert.strictEqual(raw, 1, `raw ssh2 ed25519 generation outside K10: ${raw - 1}`);
+    pass("K11 no fixture key bypasses the malformed-key check");
   }
 
   console.log(`SSH key setup smoke passed (${passed} cases).`);
