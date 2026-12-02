@@ -244,6 +244,7 @@ const GLOBAL_ALLOWLIST = new Map([
   // Each sets one root.Anx* object from its own <script> tag (checked: every
   // tag precedes the app.js tag), so these bare reads always resolve.
   ["AnxShareHealth", "src/shared/shareHealth.js script global"],
+  ["AnxPublicAccessAttribution", "src/shared/publicAccessAttribution.js script global (Build 219), loaded before app.js"],
   ["AnxServerFailures", "src/shared/instances/serverFailures.js script global"],
   ["AnxCreateServerDefaults", "src/shared/createServerDefaults.js script global"],
   ["AnxDependencyPreparation", "src/shared/dependencyPreparation.js script global"],
