@@ -58,6 +58,33 @@ Also unaffected: Authenticode, the publisher pin, SHA-256 checks, the
 **Go/no-go:** every old-name download must end at the file with HTTP 200/206.
 If anything fails, stop: the Releases repository keeps its name.
 
+### Stage 0 procedure (prepared in Build 219, not run)
+
+`scripts/releases-rename-redirect-probe.js` does step 3. It sends only
+unauthenticated GETs, records every redirect hop, and strips signed query
+strings from what it prints. A dry run on 2026-12-01 against the real Releases
+repository (not renamed) passed all seven checks, and the new name answered
+404, as Build 219's fallback expects.
+
+Each command below needs the owner's go-ahead when it is reached. The test
+name must never be `AnxOS-Control-Center-Releases` or
+`AnxHost-Control-Center-Releases`.
+
+```powershell
+gh repo create AnxLabs/rename-redirect-probe-2026 --public --add-readme --description "Disposable GitHub rename-redirect test for AnxHost Build 219. Will be deleted."
+Set-Content probe.txt "anxhost rename probe"; Set-Content update-manifest.json '{"version":"0.0.1"}'
+gh release create v0.0.1 probe.txt update-manifest.json --repo AnxLabs/rename-redirect-probe-2026 --title "probe" --notes "Disposable test."
+node scripts/releases-rename-redirect-probe.js --old AnxLabs/rename-redirect-probe-2026 --tag v0.0.1 --file probe.txt
+gh repo rename rename-redirect-probe-2026-renamed --repo AnxLabs/rename-redirect-probe-2026 --yes
+node scripts/releases-rename-redirect-probe.js --old AnxLabs/rename-redirect-probe-2026 --tag v0.0.1 --file probe.txt --json
+gh auth refresh -s delete_repo
+gh repo delete AnxLabs/rename-redirect-probe-2026-renamed --yes
+```
+
+The first probe (before the rename) is the control; the second is the test.
+Deleting needs the `delete_repo` scope, which `gh auth refresh` asks the owner
+to grant in the browser.
+
 ## Stage 1: Build 219 knows both names
 
 Primary name `AnxLabs/AnxHost-Control-Center-Releases`; legacy name kept as a
