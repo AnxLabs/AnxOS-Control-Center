@@ -13,7 +13,7 @@ Plan: `PLANS.md` (Build 219 section). Protocol: `AGENTS.md` (ADP).
 | 219-C stage 0 (rename-redirect test) | **Prepared, not run** (`a75feb23`). Waiting for the owner's approval to create, then later delete, the disposable repository. |
 | 219-C stage 2 (production rename) | **Not in Build 219**, as planned. |
 | 219-D Infrastructure readiness | **Complete, read-only** (`4d4289fb`). No machine changed. |
-| 219-E Stabilization and RC preparation | **Local work complete.** Version 219, release notes, known limitations and docs (`7147981a`); gate passed (below). Signed RC1 built (run 46831189524, `5f10940e`), installed and accepted on the owner's PC: **RC1 blocked** by three Build 219 wording defects (below), fixed. Signed RC2 built (run 46956543926, `3de72fe4`) and installed: **RC2 blocked** by one Blueprint editor defect (below), fixed in `bfa655bf`; the Docker totals fix `ab2cf7bf` was added at the owner's request. Signed RC3 built (run 47035289542, `ab2cf7bf`) and verified (below). Not installed: waiting for the owner's "confirmed". |
+| 219-E Stabilization and RC preparation | **Local work complete.** Version 219, release notes, known limitations and docs (`7147981a`); gate passed (below). Signed RC1 built (run 46831189524, `5f10940e`), installed and accepted on the owner's PC: **RC1 blocked** by three Build 219 wording defects (below), fixed. Signed RC2 built (run 46956543926, `3de72fe4`) and installed: **RC2 blocked** by one Blueprint editor defect (below), fixed in `bfa655bf`; the Docker totals fix `ab2cf7bf` was added at the owner's request. Signed RC3 built (run 47035289542, `ab2cf7bf`) and installed: **RC3 blocked** by Blueprint editor defects (below), fixed in `7db5ceab` and validated. Waiting for approval to push and build RC4. |
 
 ## Repository
 
@@ -390,6 +390,75 @@ Windows (signed), Linux.
   files; nothing removed; no CR byte in any text file. `agent-release.json`
   reports `2.0-build219` from `ab2cf7bf`, clean tree.
 - Downloaded to `%LOCALAPPDATA%\AnxHost-RC\build219-rc3-run47035289542`.
+
+## RC3 acceptance on the owner's PC (2026-12-02, after "confirmed")
+
+**RC3 blocked**: four defects in the Blueprint editor, fixed in `7db5ceab`. One
+of them, closing on a drag, affected every dialog and is older than Build 219.
+
+**Install.** Backup first: all 15,668 app-data files (0 failed) and a hash
+manifest of 704 config files, in
+`%LOCALAPPDATA%\AnxHost-RC-backups\before-build219-rc3-20261202-215725`. Setup
+found Build 219 (RC2) and offered Repair. The owner approved the Windows
+prompts. It ended "Build 219 · Helper running". Before the app was opened, 702
+config files were byte-identical. The other two, `nodes.json` and
+`alerts.json`, were last written by the still-running RC2 after the backup and
+before the install; only health timestamps and alert counters differ. Task:
+running, no time limit, 3 restarts. The Agent reports `2.0-build219` with the
+same device and installation ids and token fingerprint. RC3 was tested over
+RC2; the 218 to 219 upgrade was tested with RC1.
+
+**Fixes from earlier rounds, rechecked on screen.**
+
+- Docker on Anxlab: 20 running, 3 stopped, 77 images, 13 volumes. The same as
+  `docker` on the machine itself.
+- Blueprint editor: hints show as written, `LATEST` is accepted, refusals name
+  the field.
+- Blueprint review: offline VPS ("not reported", blocked), this PC (Docker not
+  running, blocked) and Anxlab.
+- The AnxHost Relay card says Experimental and names the real panel.
+
+**Also passed.**
+
+- About shows Build 219 and `ab2cf7b`. Updates offers no downgrade.
+- Saving four real servers as a Blueprint: no secrets or paths in the file.
+  Planning it on Anxlab reported every port and name clash.
+- Import: a file carrying a command was refused; a valid one was imported.
+- The EULA gate (not accepted), Approve (Deploy disabled until acknowledged,
+  then closed). Nothing was deployed, and the library was left empty.
+- Home, My Servers and a server page, Add Server, Computers, Agent Control,
+  Sharing, Network, Files, SSH, Backups, Activity, Security, Settings, search
+  and the assistant panel load with data.
+- Close to tray and reopen keeps the same renderer and page.
+- Logs: only the offline VPS and two dropped keep-alive connections. The Agent
+  logged no errors. No config file was lost; 10 changed (runtime state).
+
+**The defects.**
+
+- Backup values of 0 were saved as 24 hours and 7 backups, with no message.
+  The Review step did show the saved values.
+- Selecting text and letting go past the editor's edge closed it and discarded
+  the input.
+- "Install after" kept a renamed server's old name.
+- Port clash and loop messages named internal keys.
+
+Cause, fix and lesson are in `AGENTS.md`. `blueprint-smoke` M14 and
+`blueprints-ui-qa` B10 fail on the RC3 code. The squeezed header of the shared
+text prompt (Rename Blueprint and others) was fixed too (B3).
+
+**Seen, older than Build 219, not changed.**
+
+- The audit log records an action as "ok" when it is authorised, before it
+  runs, so a refused Blueprint import reads "ok". Every action works this way.
+- A server's Settings page shows its memory hint in capitals.
+- Backups shows a raw policy code ("backup_age_exceeds_max_age_days").
+
+### Validation for RC4 (2026-12-02, on `7db5ceab`)
+
+- `blueprint-smoke` 35/35, `blueprints-ui-qa` 12/12.
+- `npm run rc:validate`: 453/453, 0 new refusals at the real Local Agent.
+- `npm run qa:release`: 161/161, 9 refusals (the same residual).
+- `node --check` on every changed script and `git diff --check` are clean.
 
 ## Deferred, honestly
 
