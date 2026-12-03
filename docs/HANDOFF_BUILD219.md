@@ -13,7 +13,7 @@ Plan: `PLANS.md` (Build 219 section). Protocol: `AGENTS.md` (ADP).
 | 219-C stage 0 (rename-redirect test) | **Prepared, not run** (`a75feb23`). Waiting for the owner's approval to create, then later delete, the disposable repository. |
 | 219-C stage 2 (production rename) | **Not in Build 219**, as planned. |
 | 219-D Infrastructure readiness | **Complete, read-only** (`4d4289fb`). No machine changed. |
-| 219-E Stabilization and RC preparation | **Local work complete.** Version 219, release notes, known limitations and docs (`7147981a`); gate passed (below). Signed RC1 built (run 46831189524, `5f10940e`), installed and accepted on the owner's PC: **RC1 blocked** by three Build 219 wording defects (below), fixed. Signed RC2 built (run 46956543926, `3de72fe4`) and installed: **RC2 blocked** by one Blueprint editor defect (below), fixed in `bfa655bf` and validated. Waiting for approval to push and build RC3. |
+| 219-E Stabilization and RC preparation | **Local work complete.** Version 219, release notes, known limitations and docs (`7147981a`); gate passed (below). Signed RC1 built (run 46831189524, `5f10940e`), installed and accepted on the owner's PC: **RC1 blocked** by three Build 219 wording defects (below), fixed. Signed RC2 built (run 46956543926, `3de72fe4`) and installed: **RC2 blocked** by one Blueprint editor defect (below), fixed in `bfa655bf`; the Docker totals fix `ab2cf7bf` was added at the owner's request. Signed RC3 built (run 47035289542, `ab2cf7bf`) and verified (below). Not installed: waiting for the owner's "confirmed". |
 
 ## Repository
 
@@ -360,6 +360,36 @@ Again with the Docker fix on top, before it was committed:
 - `docker-snapshot-counts-smoke` 6/6 and 17 related suites.
 - `npm run rc:validate`: 453/453, 0 new refusals at the real Local Agent.
 - `npm run qa:release`: 161/161, 9 refusals (the same residual).
+
+## RC3 (signed): run 47035289542, commit `ab2cf7bf`
+
+The owner approved the push and RC3, with the Docker fix included, on
+2026-12-02. `dev` was fast-forwarded `3de72fe4..ab2cf7bf` (4 commits: the RC2
+record, the Blueprint editor fix, the RC2 acceptance record and the Docker fix)
+and built by `windows-release.yml` (workflow_dispatch; publish skipped, nothing
+released). All jobs green: static validation, RC validation (453/453 on Linux),
+Windows (signed), Linux.
+
+| Artifact | SHA-256 |
+| --- | --- |
+| `AnxOS-Control-Center-Setup-2.0-build219.exe` (441,652,376 bytes) | `e73c4b42a96718a0ad94287bb0519fe0f31ba7fe4d25de36e2b2726d53cab9d9` |
+| `AnxOS-Control-Center-2.0-build219-portable.exe` (439,908,464 bytes) | `3793ca4c18051bc63d543116bfc39e09adcb01bc04530d1cdf4639b566f7b032` |
+| `AnxOS-Control-Center-2.0-build219.deb` | `680a2f5cc3bb7dea40e24c03bee935d3b91d5a3787516f3c6bb2334c78dc5183` |
+| `AnxOS-Control-Center-2.0-build219.AppImage` | `97a9016c869adba61dc6c1efb33a9838fab1bc79e322e618f2d12830b8acafaa` |
+| `AnxOS-Agent-2.0-build219.deb` | `a86234720cb2805d8116e1035044d9240aa74e605bacb1125dcb1d38ffb7eb0f` |
+| `latest.yml` | `28dd490857d79a00d7b9364b748f7845732f4a417321677e18e10885df4f4a53` |
+
+- Setup and portable: Authenticode Valid, timestamped, `CN=Anjo ROSIMO,
+  O=Anjo ROSIMO`, issuer Microsoft ID Verified CS EOC CA 04 (as RC1 and RC2).
+  CI's own signature check passed.
+- Setup is 1,056 bytes larger than RC2's. `latest.yml` matches Setup's SHA-512
+  and size. The Agent's `.sha256` file matches the package.
+- Agent package against published Build 218 (WSL Ubuntu 24.04): the same result
+  as RC2. Maintainer scripts, unit, sudoers rule, `agent.env.example`, launcher
+  and Node runtime are byte-identical; `update-helper` changed; the same 5 new
+  files; nothing removed; no CR byte in any text file. `agent-release.json`
+  reports `2.0-build219` from `ab2cf7bf`, clean tree.
+- Downloaded to `%LOCALAPPDATA%\AnxHost-RC\build219-rc3-run47035289542`.
 
 ## Deferred, honestly
 
