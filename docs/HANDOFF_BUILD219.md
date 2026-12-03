@@ -13,7 +13,7 @@ Plan: `PLANS.md` (Build 219 section). Protocol: `AGENTS.md` (ADP).
 | 219-C stage 0 (rename-redirect test) | **Prepared, not run** (`a75feb23`). Waiting for the owner's approval to create, then later delete, the disposable repository. |
 | 219-C stage 2 (production rename) | **Not in Build 219**, as planned. |
 | 219-D Infrastructure readiness | **Complete, read-only** (`4d4289fb`). No machine changed. |
-| 219-E Stabilization and RC preparation | **Local work complete.** Version 219, release notes, known limitations and docs (`7147981a`); gate passed (below). Signed RC1 built (run 46831189524, `5f10940e`), installed and accepted on the owner's PC: **RC1 blocked** by three Build 219 wording defects (below), fixed. Signed RC2 built (run 46956543926, `3de72fe4`) and installed: **RC2 blocked** by one Blueprint editor defect (below), fixed in `bfa655bf`; the Docker totals fix `ab2cf7bf` was added at the owner's request. Signed RC3 built (run 47035289542, `ab2cf7bf`) and installed: **RC3 blocked** by Blueprint editor defects (below), fixed in `7db5ceab` and validated. Signed RC4 built (run 47047711112, `982617f4`) and verified (below). Not installed: waiting for the owner's "confirmed". |
+| 219-E Stabilization and RC preparation | **Local work complete.** Version 219, release notes, known limitations and docs (`7147981a`); gate passed (below). Signed RC1 built (run 46831189524, `5f10940e`), installed and accepted on the owner's PC: **RC1 blocked** by three Build 219 wording defects (below), fixed. Signed RC2 built (run 46956543926, `3de72fe4`) and installed: **RC2 blocked** by one Blueprint editor defect (below), fixed in `bfa655bf`; the Docker totals fix `ab2cf7bf` was added at the owner's request. Signed RC3 built (run 47035289542, `ab2cf7bf`) and installed: **RC3 blocked** by Blueprint editor defects (below), fixed in `7db5ceab` and validated. Signed RC4 built (run 47047711112, `982617f4`), verified and installed: **RC4 blocked** by Blueprint defects (below), fixed in `09760c7d` and validated. Waiting for approval to push and build RC5. |
 
 ## Repository
 
@@ -488,6 +488,88 @@ validation, RC validation (453/453 on Linux), Windows (signed), Linux.
   files; nothing removed; no CR byte in any text file. `agent-release.json`
   reports `2.0-build219` from `982617f4`, clean tree.
 - Downloaded to `%LOCALAPPDATA%AnxHost-RCuild219-rc4-run47047711112`.
+
+## RC4 acceptance on the owner's PC (2026-12-03, after "confirmed")
+
+**RC4 blocked**: defects in Blueprints, all in code new in Build 219 and never
+published. Fixed in `09760c7d`.
+
+**Install.** Backup first: 15,666 app-data files (0 failed) and a hash manifest
+of 704 config files, in
+`%LOCALAPPDATA%AnxHost-RC-backupsefore-build219-rc4-20261203-112907`. Setup
+found Build 219 (RC3) and offered Repair. It ended "Build 219 · Helper running".
+Before the app was opened, 702 config files were byte-identical; the other two
+(`telemetry.json`, `alerts.json`) were written by the still-running RC3 before
+the install. After the session no file was missing and 10 had changed (runtime
+state). Task: running, no time limit, 3 restarts. The Agent reports
+`2.0-build219` with the same device and installation ids and token fingerprint.
+RC4 was tested over RC3; the 218 to 219 upgrade was tested with RC1.
+
+**Passed.**
+
+- All RC3 fixes on screen: dragging out of a dialog keeps it open, backup values
+  of 0 are refused, "Install after" follows a rename, a port clash names the
+  servers.
+- Docker on Anxlab: 21 running, 3 stopped, 77 images, 13 volumes, the same as
+  `docker` on the machine.
+- Home, My Servers and a server page, Add Server, Computers, Agent Control,
+  Sharing, Network, Files, SSH, Backups, Activity, Security, Settings, About
+  (`982617f`), Updates, search and the assistant panel.
+- Close to tray and reopen keeps the same renderer and page.
+- Logs: only the offline VPS. The Agent logged no errors.
+
+Nothing was deployed, the EULA was not accepted, and the library was left empty.
+
+**The defects.** 1 and the library text in 2 were seen on screen. The rest were found by
+reading all of the Blueprint code afterwards and proved with a failing check.
+
+1. Two servers in one Blueprint could have the same name. Adding a template twice
+   did this by default.
+2. The library, skip messages and the secrets step showed internal keys
+   ("after prometheus").
+3. Clean-up force-removed running containers, although it says running servers
+   are not removed.
+4. If the server list couldn't be read, the name and port checks passed. The
+   Marketplace reuses an existing server of the same template.
+5. Clean-up treated servers it couldn't check as gone and dropped the record.
+6. A failed install that left nothing kept its claim on the name. A server made
+   by hand under that name could then be installed over or removed.
+7. A retry didn't save a backup schedule that had failed, and reported
+   "Deployed".
+8. A retry after a partial clean-up replayed the old install job and created
+   nothing. Two retries at once could start two runs.
+9. A retry asked for the licence, secrets and disk space of servers that were
+   already installed, and listed them as "Install …".
+10. "Open in My Servers" and "Open in Docker" stayed on the selected computer.
+11. In the editor, adding or moving a service turned a typed 0 into 24 or 7 and
+    "abc" into "NaN". In the wizard, "I reviewed this plan" stayed ticked after
+    another computer was chosen.
+12. While a deployment ran, "What happened" closed every 2 seconds.
+
+Cause and lesson are in `AGENTS.md`. `blueprint-smoke` M14–M16, P10, P11, S6, D3
+and D8–D14 fail on the RC4 code, and so do `blueprints-ui-qa` B11 and B12. B13
+could not get through its flow on the RC4 code (it timed out), so its separate
+checks were not proved there one by one. B14 fails when the computer switch is
+taken out. B13 runs a whole deployment, retry and clean-up in the real app; only
+the calls that touch a computer are stand-ins. No deployment has run on a real
+computer.
+
+**Seen, older than Build 219, not changed.**
+
+- Cancelling New Folder says "Folder name is invalid or empty."
+- A page opened from another keeps that page's scroll position.
+- The shared text prompt says "Security" above its title.
+
+### Validation for RC5 (2026-12-03, on `09760c7d`)
+
+- `blueprint-smoke` 47/47, `blueprints-ui-qa` 19/19.
+- `npm run rc:validate`: 453/453, 0 refusals at the real Local Agent.
+- `npm run qa:release`: 161/161. The real Local Agent refused 15 requests (9 in
+  earlier rounds): two more Local Agent discovery bursts, when other suites'
+  test apps were running. `createIsolatedQaEnv` sets no
+  `agent-runtime.json`, so discovery in a test app asks the default port 47131.
+  Test helper only, older than this fix, not changed here.
+- `node --check` on every changed script and `git diff --check` are clean.
 
 ## Deferred, honestly
 
