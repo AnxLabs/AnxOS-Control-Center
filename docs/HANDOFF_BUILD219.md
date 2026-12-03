@@ -582,7 +582,7 @@ computer.
   A packaged app can't load the guard.
 - `local-agent-isolation-smoke` L5 fails on the old helper (4 connections). L6
   covers the guard, L7 every script that launches the app.
-- `npm run qa:release`: 161/161, 0 refusals at the real Local Agent. 14 real-app
+- `npm run qa:release`: 161/161, 0 refusals at the real Local Agent. 15 real-app
   suites outside the tier passed too. Not run: `build214-ui-qa`,
   `build215-ui-qa` (Docker), `upgrade-from-215-ui-qa`,
   `mixed-version-215-agent-ui-qa` and the screenshot and performance scripts.
