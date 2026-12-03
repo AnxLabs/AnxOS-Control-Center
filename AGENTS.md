@@ -1627,6 +1627,54 @@ Use this section to accumulate verified project knowledge over time. Add entries
     click outside.
   - After fixing one unclear message, trigger every refusal the form can give.
 
+### 2026-12-03 — Build 219 RC4 acceptance: two servers, one name, and a flow nobody had run
+
+- **Problem:** Adding the same template twice gave both servers one name. The
+  Blueprint saved, and Review said both would be installed as "survival". That
+  led to reading all of the Blueprint code, which found more:
+  - Clean-up force-removed running containers, although it says running
+    servers are not removed.
+  - If the list of servers couldn't be read, nothing was blocked, and the
+    installer reuses an existing server of the same template.
+  - A retry skipped a failed backup schedule and reported "Deployed".
+  - A retry after a partial clean-up replayed the old install job and created
+    nothing.
+  - "Open in My Servers" opened the selected computer, not the server's own.
+- **Cause:**
+  - Names were compared with the servers on the computer, never with each
+    other.
+  - `.catch(() => [])` and `.catch(() => false)` turned "couldn't read" into
+    "nothing there". Docker that isn't running also lists no containers.
+  - The promise about running servers was only text. Servers were protected by
+    the Agent, but the container delete is `docker rm -f`.
+  - The retry looked only at the install state, and its job key was the same
+    for every attempt.
+  - Nothing can be deployed on the real computers without separate approval, so
+    the UI test stopped before Deploy and acceptance did too. The deployment
+    screens had never been used.
+- **Resolution:**
+  - Services that would get the same server id are refused when saving or
+    importing.
+  - Lists that decide an install or a delete are read or the step stops
+    (`readWorkloads`). Running containers are kept.
+  - A retry saves missing schedules, uses a new job key once the server is gone,
+    and plans only what is left.
+  - `blueprint-smoke` M15, M16, P10, P11, S6 and D8–D14 fail on the RC4 code.
+    `blueprints-ui-qa` B13 runs a whole deployment, retry and clean-up in the
+    real app; only the calls that touch a computer are stand-ins.
+- **Lesson:**
+  - If acceptance can't run a flow for real, the real-app test must run all of it
+    with only the outermost calls replaced. A wizard tested up to its last
+    button is not tested.
+  - Compare the items in one document with each other, using the identity they
+    will get.
+  - A list that decides whether to install or delete must be read, or the step
+    stops. Never default it to empty.
+  - A promise in a dialog ("running servers are not removed") needs a check in
+    the code that deletes.
+  - When acceptance finds a third defect in one feature, stop fixing one at a
+    time and read the whole feature.
+
 ## Future Improvements
 
 Keep optional ideas separate from active work. An item in this list is not authorization to implement it.

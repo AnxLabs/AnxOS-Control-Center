@@ -17,7 +17,7 @@
 // figures, and are labelled that way. The plan never installs anything,
 // changes a firewall or router, or publishes a service.
 
-const { orderServices, summarizeRequirements, slugifyBlueprintId } = require("./blueprintModel");
+const { orderServices, serviceInstanceId, summarizeRequirements, slugifyBlueprintId } = require("./blueprintModel");
 
 const SEVERITY_ORDER = Object.freeze({ block: 0, approve: 1, warn: 2, info: 3, ok: 4 });
 const DISK_HEADROOM_GB = 5;
@@ -45,18 +45,6 @@ function normalizeArch(value) {
 
 function platformLabel(platform) {
   return platform === "windows" ? "Windows" : platform === "linux" ? "Linux" : platform === "macos" ? "macOS" : "an unknown system";
-}
-
-// The server id the Marketplace will create for a service. Mirrors the
-// install path's slugify(options.id || options.name) so the planner checks
-// the same name the install will use.
-function serviceInstanceId(service) {
-  return String(service.name || service.key || "")
-    .trim()
-    .toLowerCase()
-    .replace(/[^a-z0-9_-]+/g, "-")
-    .replace(/^-+|-+$/g, "")
-    .slice(0, 48) || service.key;
 }
 
 function portsInUse(facts = {}, ownedIds = new Set()) {
@@ -88,6 +76,8 @@ function portsInUse(facts = {}, ownedIds = new Set()) {
 //   agentVersion, agentArtifactVersion, hostname }, capabilities },
 //   system: { platform, cpu: { cores }, memory: { total, available }, disk: { free, total } },
 //   docker: { available, reason }, instances: [], containers: [], listeningPorts: [],
+//   instancesUnavailable, containersUnavailable (the list couldn't be read: an
+//   empty list then proves nothing),
 //   dependencies: { [templateId]: { checked, ok, missing: [names] } }, instanceRoot
 // }
 // options: { node: { id, name, local }, deployment (existing record for a retry) }
@@ -96,6 +86,16 @@ function buildDeploymentPlan({ blueprint, catalog, facts = {}, node = {}, deploy
   const order = orderServices(blueprint.services);
   const byKey = new Map(requirements.services.map((service) => [service.key, service]));
   const findings = [];
+  // On a retry, services an earlier attempt finished aren't installed again:
+  // they need no checks, approvals or disk space.
+  const finished = new Map((deployment?.services || []).filter((entry) => entry.state === "done").map((entry) => [entry.key, entry]));
+  const remaining = requirements.services.filter((service) => !finished.has(service.key));
+  const remainingOrder = order.filter((key) => !finished.has(key));
+  const needsDocker = remaining.some((service) => service.runtime === "docker");
+  const remainingMemoryMb = remaining.reduce((sum, service) => sum + (service.memoryMb || 0), 0);
+  const remainingStorageGb = remaining.reduce((sum, service) => sum + (service.storageGb || 0), 0);
+  const eulas = [...new Set(remaining.map((service) => service.requiresEula).filter(Boolean))];
+  const secrets = requirements.secrets.filter((secret) => !finished.has(secret.service));
   const identity = facts.health?.identity || {};
   const platform = normalizePlatform(identity.platform || facts.system?.platform);
   const arch = normalizeArch(identity.architecture);
@@ -118,8 +118,14 @@ function buildDeploymentPlan({ blueprint, catalog, facts = {}, node = {}, deploy
     findings.push(finding("block", "DEPLOYMENT_IN_PROGRESS", "This Blueprint is already being deployed here", "Wait for that deployment to finish, or open it to retry or cancel."));
   }
 
+  // Without the list of servers, a name or port that is taken looks free, and
+  // the installer reuses an existing server of the same template.
+  if (facts.reachable && facts.instancesUnavailable) {
+    findings.push(finding("block", "SERVERS_UNREADABLE", `Couldn't read the servers on ${computerName}`, "AnxHost checks that no existing server has the same name or port before it installs anything. Check that the computer responds, then check again."));
+  }
+
   // System, architecture and runtime.
-  for (const key of order) {
+  for (const key of remainingOrder) {
     const service = byKey.get(key);
     if (platform && !service.platforms.includes(platform)) {
       findings.push(finding("block", "PLATFORM_UNSUPPORTED", `${service.templateName} doesn't run on ${platformLabel(platform)}`, `${service.name} needs ${service.platforms.map(platformLabel).join(" or ")}.`, { service: key }));
@@ -133,16 +139,18 @@ function buildDeploymentPlan({ blueprint, catalog, facts = {}, node = {}, deploy
   if (facts.reachable && !platform) {
     findings.push(finding("warn", "PLATFORM_UNKNOWN", "Operating system not reported", "The Agent didn't say which system it runs on, so compatibility is checked during the install."));
   }
-  if (requirements.needsDocker) {
+  if (needsDocker) {
     if (facts.docker?.available === true) {
       findings.push(finding("ok", "DOCKER_READY", "Docker is available", "Docker services run in containers on this computer."));
     } else if (facts.reachable) {
       findings.push(finding("block", "DOCKER_MISSING", "Docker isn't available on this computer", `${facts.docker?.reason || "Docker isn't installed or isn't running."} AnxHost doesn't install Docker for you: set it up on this computer, then review again.`));
     }
+  } else if (facts.reachable && facts.containersUnavailable) {
+    findings.push(finding("warn", "CONTAINERS_UNREADABLE", "Couldn't read Docker containers here", "If a container already uses one of these ports, the server that needs it won't start until you change its port."));
   }
 
   // Dependencies the Marketplace would need (Java, SteamCMD, .NET...).
-  for (const key of order) {
+  for (const key of remainingOrder) {
     const service = byKey.get(key);
     const check = facts.dependencies?.[service.templateId];
     if (!check || check.checked === false) {
@@ -164,17 +172,11 @@ function buildDeploymentPlan({ blueprint, catalog, facts = {}, node = {}, deploy
   for (const key of order) {
     const service = byKey.get(key);
     const original = blueprint.services.find((entry) => entry.key === key);
-    const instanceId = serviceInstanceId(original);
-    if (!ownedIds.has(instanceId) && (existingIds.has(instanceId) || existingContainers.has(instanceId))) {
-      findings.push(finding("block", "NAME_TAKEN", `A server named "${instanceId}" already exists here`, `Rename ${service.name} in the Blueprint, or deploy to another computer. AnxHost never replaces an existing server.`, { service: key }));
-    }
-    for (const port of service.ports) {
-      const owner = used.get(port);
-      if (owner) {
-        findings.push(finding("block", "PORT_IN_USE", `Port ${port} is already used`, `${owner.kind === "server" ? "The server" : owner.kind === "container" ? "The container" : ""} ${owner.name} uses port ${port}. Change ${service.name}'s port in the Blueprint.`.trim(), { service: key, port }));
-      }
-    }
-    steps.push({
+    const earlier = finished.get(key);
+    const instanceId = earlier?.instanceId || serviceInstanceId(original);
+    const backup = service.backup && service.backup.enabled !== false ? service.backup : null;
+    const backupAction = backup ? `Back it up every ${backup.intervalHours} hour${backup.intervalHours === 1 ? "" : "s"} (${backup.type === "world" ? "world only" : "full"}, keep ${backup.keepLast || 7})` : null;
+    const step = {
       key,
       name: service.name,
       instanceId,
@@ -185,10 +187,28 @@ function buildDeploymentPlan({ blueprint, catalog, facts = {}, node = {}, deploy
       memory: service.memory,
       dependsOn: service.dependsOn,
       autoStart: service.autoStart,
-      backup: service.backup && service.backup.enabled !== false ? service.backup : null,
+      backup,
+      done: Boolean(earlier),
+    };
+    if (earlier) {
+      const backupMissing = Boolean(backup && earlier.backup && earlier.backup.state !== "done");
+      steps.push({ ...step, actions: [`Installed as "${instanceId}" on an earlier attempt. It isn't installed again`, ...(backupMissing ? [backupAction] : [])] });
+      continue;
+    }
+    if (!ownedIds.has(instanceId) && (existingIds.has(instanceId) || existingContainers.has(instanceId))) {
+      findings.push(finding("block", "NAME_TAKEN", `A server named "${instanceId}" already exists here`, `Rename ${service.name} in the Blueprint, or deploy to another computer. AnxHost never replaces an existing server.`, { service: key }));
+    }
+    for (const port of service.ports) {
+      const owner = used.get(port);
+      if (owner) {
+        findings.push(finding("block", "PORT_IN_USE", `Port ${port} is already used`, `${owner.kind === "server" ? "The server" : owner.kind === "container" ? "The container" : ""} ${owner.name} uses port ${port}. Change ${service.name}'s port in the Blueprint.`.trim(), { service: key, port }));
+      }
+    }
+    steps.push({
+      ...step,
       actions: [
         `Install ${service.templateName} with the Marketplace as "${instanceId}"`,
-        ...(service.backup && service.backup.enabled !== false ? [`Back it up every ${service.backup.intervalHours} hour${service.backup.intervalHours === 1 ? "" : "s"} (${service.backup.type === "world" ? "world only" : "full"}, keep ${service.backup.keepLast || 7})`] : []),
+        ...(backupAction ? [backupAction] : []),
         service.autoStart ? "Start it" : "Leave it stopped until you start it",
       ],
     });
@@ -201,33 +221,39 @@ function buildDeploymentPlan({ blueprint, catalog, facts = {}, node = {}, deploy
   if (requirements.totalMemoryMb && memoryTotalMb !== null) {
     if (requirements.totalMemoryMb > memoryTotalMb) {
       findings.push(finding("block", "MEMORY_TOO_SMALL", "Not enough memory on this computer", `The services are set to use about ${formatMb(requirements.totalMemoryMb)}, more than this computer has (${formatMb(memoryTotalMb)}). Lower their memory in the Blueprint.`));
-    } else if (memoryAvailableMb !== null && requirements.totalMemoryMb > memoryAvailableMb) {
-      findings.push(finding("warn", "MEMORY_TIGHT", "Memory may be short while everything runs", `The services are set to use about ${formatMb(requirements.totalMemoryMb)}; ${formatMb(memoryAvailableMb)} is free right now. They install, but running them all at once may slow this computer down.`));
+    } else if (memoryAvailableMb !== null && remainingMemoryMb > memoryAvailableMb) {
+      findings.push(finding("warn", "MEMORY_TIGHT", "Memory may be short while everything runs", `The services are set to use about ${formatMb(remainingMemoryMb)}; ${formatMb(memoryAvailableMb)} is free right now. They install, but running them all at once may slow this computer down.`));
     }
   }
-  if (requirements.totalStorageGb && diskFreeGb !== null) {
-    if (requirements.totalStorageGb > diskFreeGb) {
-      findings.push(finding("block", "DISK_TOO_SMALL", "Not enough free disk space", `About ${requirements.totalStorageGb} GB is needed and ${diskFreeGb} GB is free.`));
-    } else if (requirements.totalStorageGb + DISK_HEADROOM_GB > diskFreeGb) {
-      findings.push(finding("warn", "DISK_TIGHT", "Disk space will be tight", `About ${requirements.totalStorageGb} GB is needed and ${diskFreeGb} GB is free. Leave room for backups and updates.`));
+  if (remainingStorageGb && diskFreeGb !== null) {
+    if (remainingStorageGb > diskFreeGb) {
+      findings.push(finding("block", "DISK_TOO_SMALL", "Not enough free disk space", `About ${remainingStorageGb} GB is needed and ${diskFreeGb} GB is free.`));
+    } else if (remainingStorageGb + DISK_HEADROOM_GB > diskFreeGb) {
+      findings.push(finding("warn", "DISK_TIGHT", "Disk space will be tight", `About ${remainingStorageGb} GB is needed and ${diskFreeGb} GB is free. Leave room for backups and updates.`));
     }
   } else if (facts.reachable && diskFreeGb === null) {
     findings.push(finding("info", "DISK_UNKNOWN", "Free disk space not reported", "Disk space is checked again when each service installs."));
   }
 
   // Approvals the user gives at deploy time.
-  for (const eula of requirements.eulas) {
+  for (const eula of eulas) {
     findings.push(finding("approve", "EULA_REQUIRED", eula === "minecraft" ? "Accept the Minecraft EULA" : `Accept the ${eula} licence`, eula === "minecraft" ? "Minecraft servers only start after you accept Mojang's EULA (aka.ms/MinecraftEULA). A Blueprint never accepts it for you." : "You accept the licence when you deploy."));
   }
-  for (const secret of requirements.secrets) {
+  for (const secret of secrets) {
     findings.push(finding("approve", "SECRET_REQUIRED", `Enter ${secret.label}`, `${byKey.get(secret.service)?.name || secret.service} needs ${secret.label} (reference "${secret.ref}"). You type it when you deploy; it goes straight to the server's secret store and is never saved in the Blueprint.`, { service: secret.service, setting: secret.setting, ref: secret.ref, required: secret.required }));
   }
 
   // Context: what stays as it is.
   const instanceCount = Array.isArray(facts.instances) ? facts.instances.length : 0;
   const containerCount = Array.isArray(facts.containers) ? facts.containers.length : 0;
-  if (facts.reachable) {
-    findings.push(finding("info", "EXISTING_WORKLOADS", instanceCount || containerCount ? `${instanceCount} server${instanceCount === 1 ? "" : "s"} and ${containerCount} container${containerCount === 1 ? "" : "s"} already here` : "Nothing else runs here yet", "Existing servers and containers aren't stopped, changed or removed."));
+  if (facts.reachable && !facts.instancesUnavailable) {
+    const serverText = `${instanceCount} server${instanceCount === 1 ? "" : "s"}`;
+    // Docker that is off or couldn't be read lists nothing; that isn't "0".
+    const containersKnown = facts.docker?.available === true || containerCount > 0;
+    const title = instanceCount || containerCount
+      ? `${serverText}${containersKnown ? ` and ${containerCount} container${containerCount === 1 ? "" : "s"}` : ""} already here`
+      : containersKnown ? "Nothing else runs here yet" : "No servers here yet";
+    findings.push(finding("info", "EXISTING_WORKLOADS", title, "Existing servers and containers aren't stopped, changed or removed."));
   }
   findings.push(finding("info", "NETWORK_LOCAL_ONLY", "Nothing is published to the internet", "Ports open on this computer only. AnxHost doesn't change the firewall or router. To share a server later, use Network."));
   if (facts.instanceRoot) {
@@ -238,10 +264,10 @@ function buildDeploymentPlan({ blueprint, catalog, facts = {}, node = {}, deploy
   const blocking = findings.filter((entry) => entry.severity === "block");
   const resources = {
     label: "Estimates from the Blueprint and template defaults, not measurements.",
-    memoryMb: requirements.totalMemoryMb || null,
+    memoryMb: remainingMemoryMb || null,
     memoryTotalMb,
     memoryAvailableMb,
-    storageGb: requirements.totalStorageGb || null,
+    storageGb: remainingStorageGb || null,
     diskFreeGb,
   };
   const resourceText = describePlanResources(resources);
@@ -269,12 +295,12 @@ function buildDeploymentPlan({ blueprint, catalog, facts = {}, node = {}, deploy
     canDeploy: blocking.length === 0,
     approvals: findings.filter((entry) => entry.severity === "approve").map((entry) => entry.code),
     needsDependencyApproval: findings.some((entry) => entry.code === "DEPENDENCY_MISSING"),
-    eulas: requirements.eulas,
-    secrets: requirements.secrets,
+    eulas,
+    secrets,
     interruptions: [
       "Existing servers and containers keep running.",
-      requirements.needsDocker ? "Docker downloads images; the first install can use a lot of bandwidth." : null,
-      requirements.runtimes.includes("steamcmd") ? "SteamCMD downloads the game files; this can take several minutes." : null,
+      needsDocker ? "Docker downloads images; the first install can use a lot of bandwidth." : null,
+      remaining.some((service) => service.runtime === "steamcmd") ? "SteamCMD downloads the game files; this can take several minutes." : null,
     ].filter(Boolean),
   };
 }

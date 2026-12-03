@@ -12,7 +12,9 @@
 //   D  deployment: dependency order, approvals enforced in the main process,
 //      partial success and retry, cancel at a safe boundary, interruption
 //      and recovery, duplicate prevention, name taken, clean-up scope,
-//      one-time credentials never written
+//      one-time credentials never written; a retry redoes a failed backup
+//      schedule and reinstalls what is gone; unreadable server lists stop an
+//      install and keep a clean-up's record; running servers are never removed
 // Run: node scripts/blueprint-smoke.js
 
 const assert = require("assert");
@@ -192,12 +194,36 @@ async function modelChecks() {
     assert.deepStrictEqual(messagesOf([paper("minecraft-paper", "Survival"), paper("minecraft-paper-2", "Lobby")]),
       ["Survival and Lobby both use port 25565. Give one of them another port."]);
     // Two servers with one name are told apart by their place in the list.
+    // (Since RC5 the shared name is refused as well: M15.)
     assert.deepStrictEqual(messagesOf([paper("minecraft-paper", "Paper"), paper("minecraft-paper-2", "Paper")]),
-      ["Paper (service 1) and Paper (service 2) both use port 25565. Give one of them another port."]);
+      ["Paper (service 1) and Paper (service 2) both use port 25565. Give one of them another port.", "Two servers are named Paper. Give each its own name."]);
     assert.deepStrictEqual(messagesOf([paper("minecraft-paper", "Survival", { dependsOn: ["minecraft-paper-2"] }), paper("minecraft-paper-2", "Lobby", { ports: [25570], dependsOn: ["minecraft-paper"] })]),
       ["Services wait for each other in a loop: Survival → Lobby → Survival. Clear one \"Install after\" box."]);
     // An unsafe name is never repeated in a message.
     assert.ok(messagesOf([paper("a", `x${String.fromCharCode(0x202e)}y`), paper("b", "Lobby")]).includes("Service 1 and Lobby both use port 25565. Give one of them another port."));
+  });
+  // RC4 acceptance: two servers could share a name. The second would have been
+  // refused (or, with the same template, installed over the first).
+  await check("M15", "two servers that would be installed under one name are refused", () => {
+    const validate = (first, second) => model.validateBlueprint({ ...base(), services: [
+      { key: "a", name: first, templateId: "minecraft-paper", ports: [25565] },
+      { key: "b", name: second, templateId: "minecraft-paper", ports: [25570] },
+    ] }, { catalog });
+    assert.deepStrictEqual(validate("Survival", "survival ").errors.map((error) => [error.code, error.message]),
+      [["BLUEPRINT_DUPLICATE_NAME", "Two servers are named Survival. Give each its own name."]]);
+    assert.deepStrictEqual(validate("My Server", "My-Server!").errors.map((error) => error.message),
+      ['My Server and My-Server! would both be installed as "my-server". Give one of them another name.']);
+    const long = "x".repeat(48);
+    assert.strictEqual(validate(`${long} one`, `${long} two`).errors[0]?.code, "BLUEPRINT_DUPLICATE_NAME", "names are cut at 48 characters by the installer");
+    assert.strictEqual(validate("Survival", "Lobby").ok, true);
+    // Names with no Latin letters fall back to the service's own key.
+    assert.strictEqual(validate("\u30b5\u30fc\u30d0\u30fc", "\u30ed\u30d3\u30fc").ok, true);
+  });
+  await check("M16", "a bad secret reference name is explained with the field's label", () => {
+    const result = model.validateBlueprint({ ...base(), services: [{ key: "bot", name: "Music bot", templateId: "discord-js-bot", secrets: [{ setting: "DISCORD_TOKEN", ref: "Not A Ref" }] }] });
+    const message = result.errors.find((error) => error.code === "BLUEPRINT_INVALID_SECRET_REF")?.message || "";
+    assert.match(message, /^Music bot: Reference name must look like discord-bot-token/);
+    assert.ok(!/services\[/.test(message), message);
   });
   await check("M12", "a server becomes a service without paths, environment or secrets", () => {
     const serviceEntry = model.serviceFromInstance({ id: "mc", displayName: "Friends", templateId: "minecraft-paper", ports: [25570], memory: "6G", version: "1.21.4", workingDirectory: "C:/secret", environment: { RCON_PASSWORD: "x" } }, catalog);
@@ -278,6 +304,34 @@ async function planChecks() {
     const blueprint = { ...base(), id: "bp-test" };
     const plan = planFor(blueprint, goodFacts(), { activeDeployments: [{ id: "dep-x", blueprintId: "bp-test", nodeId: "node-1", state: "running" }] });
     assert.ok(has(plan, "DEPLOYMENT_IN_PROGRESS", "block"));
+  });
+  await check("P10", "a computer whose servers can't be read blocks; unread containers aren't counted as none", () => {
+    const unread = planFor(base(), goodFacts({ instances: [], instancesUnavailable: true }));
+    assert.ok(has(unread, "SERVERS_UNREADABLE", "block"));
+    assert.strictEqual(unread.canDeploy, false);
+    const mc = { ...base(), services: [{ key: "mc", name: "MC", templateId: "minecraft-paper" }] };
+    const noContainers = planFor(mc, goodFacts({ docker: { available: false, reason: "Docker status couldn't be read." }, containers: [], containersUnavailable: true }));
+    assert.strictEqual(noContainers.canDeploy, true, "a game server doesn't need Docker");
+    assert.ok(has(noContainers, "CONTAINERS_UNREADABLE", "warn"));
+    assert.ok(!/container/.test(noContainers.findings.find((entry) => entry.code === "EXISTING_WORKLOADS").title));
+  });
+  await check("P11", "a retry's plan covers only what is left", () => {
+    const doc = { ...base(), services: [
+      { key: "mc", name: "MC", templateId: "minecraft-paper", ports: [25565], storageGb: 150, backup: { intervalHours: 6, keepLast: 5 } },
+      { key: "web", name: "Website", templateId: "docker-nginx", ports: [8080], storageGb: 10 },
+    ] };
+    const done = { key: "mc", instanceId: "mc", state: "done", createdByDeployment: true, backup: { state: "done" } };
+    const left = { key: "web", instanceId: "website", state: "failed", installAttempted: true, existedBefore: false };
+    const facts = goodFacts({ system: { memory: { total: 16 * GB, available: 12 * GB }, disk: { free: 50 * GB } }, instances: [{ id: "mc", ports: [25565] }], dependencies: { "minecraft-paper": { checked: true, ok: false, missing: ["Java 21"] } } });
+    const plan = planFor(doc, facts, { deployment: { id: "dep-1", services: [done, left] } });
+    assert.strictEqual(plan.canDeploy, true, JSON.stringify(plan.findings.filter((entry) => entry.severity === "block")));
+    assert.deepStrictEqual(plan.eulas, [], "the installed Minecraft server needs no second acceptance");
+    assert.strictEqual(plan.needsDependencyApproval, false);
+    assert.deepStrictEqual(plan.steps.map((step) => [step.key, step.done === true]), [["mc", true], ["web", false]]);
+    assert.ok(plan.steps[0].actions.every((action) => !/^Install /.test(action)), JSON.stringify(plan.steps[0].actions));
+    // Only its backup schedule is missing: that is what will happen.
+    const backupOnly = planFor(doc, facts, { deployment: { id: "dep-1", services: [{ ...done, backup: { state: "failed" } }, { ...left, state: "done" }] } });
+    assert.ok(backupOnly.steps[0].actions.some((action) => /every 6 hours/.test(action)), JSON.stringify(backupOnly.steps[0].actions));
   });
   // RC1 acceptance: the review read "1 GB of Not set (Not set free now)" for
   // an offline computer. The plan now words both lines.
@@ -412,6 +466,13 @@ async function libraryChecks() {
     assert.ok(!text.includes("/srv/x") && !text.includes("RCON_PASSWORD") && !text.includes("secret\""));
     fs.rmSync(dir, { recursive: true, force: true });
   });
+  await check("S6", "servers with the same display name are saved under names that can be installed together", async () => {
+    const { dir, state } = freshService();
+    state.instances.push({ id: "survival", displayName: "Survival", templateId: "minecraft-paper", ports: [25565] }, { id: "survival-old", displayName: "Survival", templateId: "minecraft-paper", ports: [25570] });
+    const saved = await service.createBlueprintFromServers({ nodeId: "node-1", instanceIds: ["survival", "survival-old"] });
+    assert.deepStrictEqual(saved.services.map((entry) => entry.name), ["Survival", "Survival 2"]);
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
 }
 
 async function deploymentChecks() {
@@ -473,6 +534,8 @@ async function deploymentChecks() {
     assert.strictEqual(byKey.prom.state, "failed");
     assert.match(byKey.prom.error.message, /token=\[redacted\]/);
     assert.strictEqual(byKey.graf.state, "skipped");
+    assert.strictEqual(byKey.graf.error.message, "Skipped because Prometheus didn't install.");
+    assert.ok(record.log.every((line) => !/\bprom\b/.test(line.message)), "the log names servers, not keys");
     state.failTemplates.clear();
     const retried = await service.retryDeployment({ deploymentId: deployment.id, approvals: { acknowledged: true, eula: true } });
     await service._test.waitForRun(retried.id);
@@ -561,6 +624,151 @@ async function deploymentChecks() {
     assert.deepStrictEqual(cleaned.removed.sort(), ["mc", "prom"]);
     assert.ok(state.instances.some((entry) => entry.id === "keep-me"));
     assert.ok(!state.deleted.includes("keep-me"));
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+  const minecraftWithBackups = () => ({ ...base(), services: [{ key: "mc", name: "MC", templateId: "minecraft-paper", ports: [25565], backup: { intervalHours: 6, keepLast: 5 } }] });
+  await check("D8", "a retry saves the backup schedule that failed, and only then is the deployment done", async () => {
+    const { dir, state, overrides } = freshService();
+    const saveSchedule = overrides.saveBackupSchedule;
+    overrides.saveBackupSchedule = async () => { throw Object.assign(new Error("Agent busy"), { code: "AGENT_UNAVAILABLE" }); };
+    const saved = await service.saveBlueprint(minecraftWithBackups());
+    const deployment = await service.deployBlueprint({ blueprintId: saved.id, nodeId: "node-1", approvals: { acknowledged: true, eula: true } });
+    await service._test.waitForRun(deployment.id);
+    assert.strictEqual(service.getDeployment(deployment.id).state, "partial");
+    // Still failing: the retry must not call it done.
+    await service.retryDeployment({ deploymentId: deployment.id, approvals: { acknowledged: true, eula: true } });
+    await service._test.waitForRun(deployment.id);
+    assert.strictEqual(service.getDeployment(deployment.id).state, "partial", "a schedule that still isn't saved isn't success");
+    overrides.saveBackupSchedule = saveSchedule;
+    await service.retryDeployment({ deploymentId: deployment.id, approvals: { acknowledged: true } });
+    await service._test.waitForRun(deployment.id);
+    const record = service.getDeployment(deployment.id);
+    assert.deepStrictEqual(state.schedules.map((entry) => [entry.instanceId, entry.intervalHours, entry.keepLast]), [["mc", 6, 5]]);
+    assert.deepStrictEqual([record.state, record.services[0].backup.state, record.services[0].backup.error], ["succeeded", "done", undefined]);
+    assert.strictEqual(state.installs.length, 1, "the server isn't installed again");
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+  await check("D9", "when the servers can't be read, nothing is installed over a server that may exist", async () => {
+    const { dir, state, overrides } = freshService();
+    const saved = await service.saveBlueprint(minecraftWithBackups());
+    const list = overrides.listInstances;
+    // A real server of the same template under this name: the installer would
+    // reuse it.
+    state.instances.push({ id: "mc", templateId: "minecraft-paper", ports: [25565] });
+    overrides.listInstances = async () => { throw Object.assign(new Error("down"), { code: "AGENT_UNAVAILABLE" }); };
+    await assert.rejects(service.deployBlueprint({ blueprintId: saved.id, nodeId: "node-1", approvals: { acknowledged: true, eula: true } }), (error) => error.code === "DEPLOYMENT_BLOCKED");
+    // The plan could read them, and the check right before the install can't.
+    let reads = 0;
+    overrides.listInstances = async () => { reads += 1; if (reads === 1) return { instances: [] }; throw new Error("down"); };
+    const deployment = await service.deployBlueprint({ blueprintId: saved.id, nodeId: "node-1", approvals: { acknowledged: true, eula: true } });
+    await service._test.waitForRun(deployment.id);
+    const record = service.getDeployment(deployment.id);
+    assert.strictEqual(state.installs.length, 0, "nothing was installed");
+    assert.deepStrictEqual([record.state, record.services[0].state, record.services[0].error?.code], ["failed", "failed", "WORKLOADS_UNREADABLE"]);
+    assert.ok(!record.services[0].installAttempted, "the deployment doesn't claim the server");
+    overrides.listInstances = list;
+    const cleaned = await service.removeDeployment({ deploymentId: deployment.id, removeCreated: true });
+    assert.deepStrictEqual([cleaned.removed, state.deleted], [[], []]);
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+  await check("D10", "clean-up keeps the record of servers it can't check", async () => {
+    const { dir, state, overrides } = freshService();
+    const saved = await service.saveBlueprint({ ...base(), services: [...minecraftWithBackups().services, { key: "p", name: "Prom", templateId: "prometheus" }] });
+    const deployment = await service.deployBlueprint({ blueprintId: saved.id, nodeId: "node-1", approvals: { acknowledged: true, eula: true } });
+    await service._test.waitForRun(deployment.id);
+    const list = overrides.listInstances;
+    const snapshot = overrides.getDockerSnapshot;
+    overrides.listInstances = async () => { throw new Error("down"); };
+    // Docker stopped: its list is empty, which doesn't mean the container is gone.
+    overrides.getDockerSnapshot = async () => ({ capabilities: { running: false }, containers: [] });
+    const blind = await service.removeDeployment({ deploymentId: deployment.id, removeCreated: true });
+    assert.strictEqual(blind.removedRecord, false);
+    assert.deepStrictEqual(blind.kept.map((entry) => entry.instanceId).sort(), ["mc", "prom"]);
+    assert.deepStrictEqual(state.deleted, []);
+    overrides.listInstances = list;
+    overrides.getDockerSnapshot = snapshot;
+    const cleaned = await service.removeDeployment({ deploymentId: deployment.id, removeCreated: true });
+    assert.deepStrictEqual([cleaned.removedRecord, cleaned.removed.sort()], [true, ["mc", "prom"]]);
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+  // The container delete is "docker rm -f", so the promise "Running servers
+  // are not removed" has to be kept here.
+  await check("D11", "clean-up never removes a running server or container", async () => {
+    const { dir, state } = freshService();
+    const saved = await service.saveBlueprint({ ...base(), services: [...minecraftWithBackups().services, { key: "p", name: "Prom", templateId: "prometheus" }] });
+    const deployment = await service.deployBlueprint({ blueprintId: saved.id, nodeId: "node-1", approvals: { acknowledged: true, eula: true } });
+    await service._test.waitForRun(deployment.id);
+    state.instances[0].state = "Running";
+    Object.assign(state.containers[0], { state: "running", status: "Up 2 minutes" });
+    const result = await service.removeDeployment({ deploymentId: deployment.id, removeCreated: true });
+    assert.deepStrictEqual([state.deleted, result.removedRecord], [[], false]);
+    assert.ok(result.kept.length === 2 && result.kept.every((entry) => /running/i.test(entry.reason) && /stop it first/i.test(entry.reason)), JSON.stringify(result.kept));
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+  // The job store replays a finished install for the same key. That is right
+  // after a crash and wrong once the server is gone.
+  await check("D12", "a removed server is really installed again by a retry", async () => {
+    const { dir, state, overrides } = freshService();
+    const install = overrides.installTemplate;
+    const finished = new Map();
+    overrides.installTemplate = async (payload) => {
+      if (finished.has(payload.idempotencyKey)) return finished.get(payload.idempotencyKey);
+      const result = await install(payload);
+      finished.set(payload.idempotencyKey, result);
+      return result;
+    };
+    const saved = await service.saveBlueprint({ ...base(), services: [{ key: "mc", name: "MC", templateId: "minecraft-paper" }, { key: "p", name: "Prom", templateId: "prometheus" }, { key: "g", name: "Graf", templateId: "grafana" }] });
+    state.failTemplates.add("grafana");
+    const deployment = await service.deployBlueprint({ blueprintId: saved.id, nodeId: "node-1", approvals: { acknowledged: true, eula: true } });
+    await service._test.waitForRun(deployment.id);
+    // Clean-up removes MC and keeps the running container, so the record stays.
+    Object.assign(state.containers.find((entry) => entry.name === "prom"), { state: "running" });
+    const cleaned = await service.removeDeployment({ deploymentId: deployment.id, removeCreated: true });
+    assert.deepStrictEqual(cleaned.removed, ["mc"]);
+    state.failTemplates.clear();
+    await service.retryDeployment({ deploymentId: deployment.id, approvals: { acknowledged: true, eula: true } });
+    await service._test.waitForRun(deployment.id);
+    assert.ok(state.instances.some((entry) => entry.id === "mc"), "the server exists again");
+    assert.strictEqual(service.getDeployment(deployment.id).state, "succeeded");
+    // An install that finished just before a crash is still replayed, not repeated.
+    const file = service._test.paths().deployments;
+    const store = JSON.parse(fs.readFileSync(file, "utf8"));
+    Object.assign(store.deployments[0], { state: "running" });
+    store.deployments[0].services.find((entry) => entry.key === "mc").state = "installing";
+    fs.writeFileSync(file, JSON.stringify(store));
+    await service.recoverDeployments();
+    const before = state.installs.length;
+    await service.retryDeployment({ deploymentId: deployment.id, approvals: { acknowledged: true, eula: true } });
+    await service._test.waitForRun(deployment.id);
+    assert.deepStrictEqual([state.installs.length, service.getDeployment(deployment.id).state], [before, "succeeded"]);
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+  await check("D14", "a failed install that left nothing gives up the name: a server made by hand since is safe", async () => {
+    const { dir, state } = freshService();
+    const saved = await service.saveBlueprint({ ...base(), services: [{ key: "p", name: "Prom", templateId: "prometheus" }] });
+    state.failTemplates.add("prometheus");
+    const deployment = await service.deployBlueprint({ blueprintId: saved.id, nodeId: "node-1", approvals: { acknowledged: true } });
+    await service._test.waitForRun(deployment.id);
+    state.failTemplates.clear();
+    state.containers.push({ name: "prom", state: "exited", ports: [] });
+    await assert.rejects(service.retryDeployment({ deploymentId: deployment.id, approvals: { acknowledged: true } }), (error) => error.code === "DEPLOYMENT_BLOCKED");
+    const cleaned = await service.removeDeployment({ deploymentId: deployment.id, removeCreated: true });
+    assert.deepStrictEqual([cleaned.removed, state.deleted, state.installs.length], [[], [], 1]);
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+  await check("D13", "two retries at once start one run", async () => {
+    const { dir, state } = freshService();
+    const saved = await service.saveBlueprint({ ...base(), services: [{ key: "p", name: "Prom", templateId: "prometheus" }] });
+    state.failTemplates.add("prometheus");
+    const deployment = await service.deployBlueprint({ blueprintId: saved.id, nodeId: "node-1", approvals: { acknowledged: true } });
+    await service._test.waitForRun(deployment.id);
+    state.failTemplates.clear();
+    const retry = () => service.retryDeployment({ deploymentId: deployment.id, approvals: { acknowledged: true } });
+    const outcomes = await Promise.allSettled([retry(), retry()]);
+    await service._test.waitForRun(deployment.id);
+    assert.deepStrictEqual(outcomes.map((entry) => entry.status).sort(), ["fulfilled", "rejected"]);
+    assert.strictEqual(outcomes.find((entry) => entry.status === "rejected").reason.code, "DEPLOYMENT_IN_PROGRESS");
+    assert.strictEqual(state.installs.length, 2, "one first attempt and one retry");
     fs.rmSync(dir, { recursive: true, force: true });
   });
 }

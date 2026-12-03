@@ -22,6 +22,10 @@
     error: null,
     pollTimer: null,
     focusDeploymentId: null,
+    drawn: null,
+    // Deployments whose "What happened" list is open: the page is drawn again
+    // every 2 seconds while one runs.
+    openLogs: new Set(),
   };
 
   const STATE_LABELS = {
@@ -139,7 +143,9 @@
       state.error = error?.code === "PERMISSION_DENIED" ? "Your role can't view Blueprints." : (error?.message || "Blueprints couldn't be loaded.");
     } finally {
       state.loading = false;
-      render();
+      // A poll that found nothing new leaves the page alone, so keyboard focus
+      // and text selection survive it.
+      if (!quiet || state.drawn !== drawnContent()) render();
       schedulePoll();
     }
   }
@@ -156,7 +162,10 @@
   const content = page.querySelector("[data-blueprints-content]");
   const tabs = [...page.querySelectorAll("[data-blueprints-tab]")];
 
+  const drawnContent = () => JSON.stringify([state.tab, state.error, state.library, state.deployments]);
+
   function render() {
+    state.drawn = drawnContent();
     tabs.forEach((tab) => {
       const selected = tab.dataset.blueprintsTab === state.tab;
       tab.setAttribute("aria-selected", selected ? "true" : "false");
@@ -245,7 +254,7 @@
       const service = (requirements.services || []).find((entry) => entry.key === key);
       if (!service) return;
       const item = el("li", "blueprint-card__service");
-      item.append(el("strong", "", service.name), el("span", "blueprints-muted", ` ${service.templateName}${service.ports?.length ? ` · port ${service.ports.join(", ")}` : ""}${service.dependsOn?.length ? ` · after ${service.dependsOn.join(", ")}` : ""}`));
+      item.append(el("strong", "", service.name), el("span", "blueprints-muted", ` ${service.templateName}${service.ports?.length ? ` · port ${service.ports.join(", ")}` : ""}${service.dependsOn?.length ? ` · after ${service.dependsOn.map((dependency) => (requirements.services || []).find((entry) => entry.key === dependency)?.name || dependency).join(", ")}` : ""}`));
       services.append(item);
     });
     card.append(services);
@@ -337,7 +346,7 @@
       title.append(el("strong", "", service.name), statusPill(service.state));
       step.append(title);
       step.append(el("span", "blueprints-muted", `${service.templateName}${service.instanceId ? ` · server "${service.instanceId}"` : ""}${service.ports?.length ? ` · port ${service.ports.join(", ")}` : ""}`));
-      if (service.backup) {
+      if (service.backup && service.state !== "removed") {
         step.append(el("span", "blueprints-muted", service.backup.state === "done" ? `Backups every ${service.backup.intervalHours} h` : service.backup.state === "failed" ? `Backup schedule not saved: ${service.backup.error?.message || "unknown error"}` : `Backups every ${service.backup.intervalHours} h once installed`));
       }
       if (service.error) {
@@ -354,6 +363,12 @@
 
     if (Array.isArray(deployment.log) && deployment.log.length) {
       const details = el("details", "ahx-disclosure blueprint-deployment__log");
+      details.open = state.openLogs.has(deployment.id);
+      details.addEventListener("toggle", () => {
+        if (!details.isConnected) return;
+        if (details.open) state.openLogs.add(deployment.id);
+        else state.openLogs.delete(deployment.id);
+      });
       details.append(el("summary", "", "What happened"));
       const log = el("ol", "");
       deployment.log.slice(-20).forEach((line) => log.append(el("li", "", `${formatTime(line.at)} — ${line.message}`)));
@@ -376,16 +391,30 @@
     return card;
   }
 
-  function openService(deployment, service) {
-    if (service.runtime === "docker") {
-      if (typeof showPage === "function") showPage("docker");
+  // Opens the server on the computer it was deployed to, like the update list
+  // and the fleet view do. Another computer can have a server of the same name.
+  /* eslint-disable no-undef */
+  async function openService(deployment, service) {
+    const nodeId = deployment.nodeId || "application-host";
+    const docker = service.runtime === "docker";
+    const sameComputer = getSelectedNodeId() === nodeId;
+    // Showing a container on the same computer doesn't leave the open server.
+    if (!(sameComputer && docker) && !(await confirmSwitchInstance(sameComputer ? service.instanceId : null))) return;
+    if (!sameComputer) await selectNode(nodeId);
+    // selectNode says why when the computer can't be selected any more.
+    if (getSelectedNodeId() !== nodeId) return;
+    if (docker) {
+      showPage("docker");
+      await refreshDockerStatus();
+      setDockerTab("overview");
+      selectDockerContainer(getDockerContainers().find((container) => container?.name === service.instanceId)?.id);
       return;
     }
-    if (typeof showPage === "function") showPage("instances");
-    try {
-      if (typeof selectInstance === "function") selectInstance(service.instanceId);
-    } catch {}
+    showPage("instances");
+    await refreshInstances();
+    selectInstance(service.instanceId);
   }
+  /* eslint-enable no-undef */
 
   // --- Library actions ----------------------------------------------------
 
@@ -540,6 +569,15 @@
     return key;
   }
 
+  // The name a service added to the list starts with. Two servers can't share
+  // one (the main process refuses it), so the second Paper is "... 2".
+  function newServiceName(name, services) {
+    const taken = new Set(services.map((service) => String(service.name || "").trim().toLowerCase()));
+    let candidate = name;
+    for (let suffix = 2; taken.has(candidate.toLowerCase()); suffix += 1) candidate = `${name} ${suffix}`;
+    return candidate;
+  }
+
   function openEditor(blueprint = null) {
     const templates = compatibleTemplates();
     const draft = blueprint
@@ -554,6 +592,7 @@
     description.maxLength = 600;
     description.rows = 2;
     const servicesBox = el("div", "blueprint-editor__services");
+    const typedPorts = new Map();
     dialog.body.append(errors, field("Name", name), field("Description", description, "Optional. Shown on the card."), el("h3", "", "Services"), servicesBox);
 
     function renderServices() {
@@ -580,7 +619,7 @@
         const taken = new Set(draft.services.map((entry) => entry.key));
         draft.services.push({
           key: slugKey(template.id, taken),
-          name: template.displayName,
+          name: newServiceName(template.displayName, draft.services),
           templateId: template.id,
           ...(template.defaultPorts?.length ? { ports: [...template.defaultPorts] } : {}),
           ...(template.defaultRam ? { memory: template.defaultRam } : {}),
@@ -608,8 +647,11 @@
         });
       });
       box.append(field("Server name", serviceName, "Used to name the server on the computer."));
-      const ports = input((service.ports || []).join(", "), { placeholder: (template?.defaultPorts || []).join(", ") });
+      // What was typed is kept apart from the numbers read from it, so adding
+      // or moving a service doesn't turn "abc" into "NaN".
+      const ports = input(typedPorts.get(service) ?? (service.ports || []).join(", "), { placeholder: (template?.defaultPorts || []).join(", ") });
       ports.addEventListener("input", () => {
+        typedPorts.set(service, ports.value);
         const values = ports.value.split(/[\s,]+/).filter(Boolean).map((value) => Number(value));
         if (values.length) service.ports = values;
         else delete service.ports;
@@ -621,7 +663,7 @@
         if (value) service.memory = value;
         else delete service.memory;
       });
-      box.append(field("Memory", memory, "Such as 512M or 4G. Used for the estimate on the Review step."));
+      box.append(field("Memory", memory, `Such as 512M or 4G.${template?.defaultRam ? ` Empty uses the template's default, ${template.defaultRam}.` : ""}`));
       if (template?.minecraft) {
         const version = input(service.minecraftVersion || "latest", { maxLength: 12, placeholder: "latest" });
         version.addEventListener("input", () => { service.minecraftVersion = version.value.trim().toLowerCase() || "latest"; });
@@ -663,10 +705,10 @@
         const toggleBox = el("input");
         toggleBox.type = "checkbox";
         toggleBox.checked = Boolean(service.backup && service.backup.enabled !== false);
-        const hours = input(service.backup?.intervalHours || 24, { type: "number", maxLength: 4 });
+        const hours = input(service.backup?.intervalHours ?? 24, { type: "number", maxLength: 4 });
         hours.min = "1";
         hours.max = "720";
-        const keep = input(service.backup?.keepLast || 7, { type: "number", maxLength: 3 });
+        const keep = input(service.backup?.keepLast ?? 7, { type: "number", maxLength: 3 });
         keep.min = "1";
         keep.max = "100";
         const sync = () => {
@@ -676,7 +718,7 @@
           }
           // What the fields show is what is checked and saved: 0 or an empty
           // field is refused on Save, never replaced by a default.
-          service.backup = { enabled: true, type: service.backup?.type || (template.minecraft ? "world" : "full"), intervalHours: Number(hours.value), keepLast: Number(keep.value) };
+          service.backup = { ...(service.backup || {}), enabled: true, type: service.backup?.type || (template.minecraft ? "world" : "full"), intervalHours: Number(hours.value), keepLast: Number(keep.value) };
         };
         toggleBox.addEventListener("change", sync);
         hours.addEventListener("input", sync);
@@ -856,6 +898,9 @@
       wizard.planning = true;
       wizard.plan = null;
       wizard.planError = null;
+      // These approve one plan for one computer. A new plan asks again.
+      wizard.acknowledged = false;
+      wizard.dependencies = false;
       render();
       try {
         const payload = retry ? { deploymentId: deployment.id } : { blueprintId: blueprint.id, nodeId: wizard.nodeId };
@@ -949,7 +994,7 @@
       const steps = el("ol", "ahx-steps blueprint-wizard__plan-steps");
       plan.steps.forEach((step) => {
         const item = el("li", "ahx-step");
-        item.dataset.state = "pending";
+        item.dataset.state = step.done ? "complete" : "pending";
         item.append(el("strong", "", step.name));
         const actions = el("ul", "");
         step.actions.forEach((action) => actions.append(el("li", "", action)));
@@ -987,7 +1032,7 @@
             wizard.secrets[secret.service] = wizard.secrets[secret.service] || {};
             wizard.secrets[secret.service][secret.setting] = control.value;
           });
-          body.append(field(`${secret.label}${secret.required ? "" : " (optional)"}`, control, `For ${secret.service}, reference "${secret.ref}".`));
+          body.append(field(`${secret.label}${secret.required ? "" : " (optional)"}`, control, `For ${plan.steps.find((step) => step.key === secret.service)?.name || secret.service}, reference "${secret.ref}".`));
         });
       }
       if (plan.eulas.length) {
@@ -1037,13 +1082,16 @@
 
     function renderApprove() {
       const plan = wizard.plan;
+      const toInstall = plan.steps.filter((step) => !step.done);
       const rows = [
-        ["What happens", `${plan.steps.length} service${plan.steps.length === 1 ? "" : "s"} installed in this order: ${plan.steps.map((step) => step.name).join(" → ")}.`],
+        ["What happens", toInstall.length
+          ? `${toInstall.length} service${toInstall.length === 1 ? "" : "s"} installed in this order: ${toInstall.map((step) => step.name).join(" → ")}.`
+          : "Nothing is installed again. The backup schedules that weren't saved are set."],
         ["Computer", plan.computer.name],
         ["Permission", "Owner (Marketplace install)"],
         ["Servers", "Existing servers and containers keep running and aren't changed."],
         ["Your data", "Nothing existing is removed. If a service fails, what was installed stays so you can retry or remove it."],
-        ["How long", plan.steps.some((step) => step.runtime === "steamcmd" || step.runtime === "docker") ? "Several minutes; downloads can take longer." : "A few minutes."],
+        ["How long", toInstall.some((step) => step.runtime === "steamcmd" || step.runtime === "docker") ? "Several minutes; downloads can take longer." : "A few minutes."],
         ["If it fails", "The deployment stops that service, keeps the others, and shows Retry. AnxHost never rolls back by deleting things for you."],
         ["Internet", "Nothing is published. The firewall and router are not changed."],
       ];
@@ -1132,7 +1180,7 @@
     }
     try {
       const result = unwrap(await api().removeDeployment({ deploymentId: deployment.id, removeCreated }), "The deployment couldn't be removed.");
-      if (result.kept?.length) toast(`Removed ${result.removed.length}; kept ${result.kept.map((entry) => entry.instanceId).join(", ")}: ${result.kept[0].reason}`, "warning");
+      if (result.kept?.length) toast(`Removed ${result.removed.length}. Kept ${result.kept.map((entry) => `${entry.instanceId}: ${entry.reason}`).join(" ")}`, "warning");
       else toast(removeCreated ? `Removed the record and ${result.removed.length} server${result.removed.length === 1 ? "" : "s"}.` : "Record removed. Servers were not touched.", "success");
       await refresh({ quiet: true });
     } catch (error) {

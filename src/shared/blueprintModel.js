@@ -165,11 +165,34 @@ function describeService(key, services) {
   return list.filter((service) => usableServiceName(service) === name).length > 1 ? `${name} (service ${index + 1})` : name;
 }
 
+// The server id the Marketplace creates for a service. Mirrors the install
+// path's slugify(options.id || options.name), so validation, the planner and
+// the deployment all check the name the install will use.
+function serviceInstanceId(service) {
+  return String(service?.name || service?.key || "")
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9_-]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 48) || service?.key;
+}
+
+// A name for a new service that doesn't install over one already in the list.
+function uniqueServiceName(name, services) {
+  const taken = new Set(services.map(serviceInstanceId));
+  let candidate = name;
+  for (let suffix = 2; taken.has(serviceInstanceId({ name: candidate })); suffix += 1) {
+    // Room for the number within the 48 characters the installer keeps.
+    candidate = `${name.slice(0, 40).trim()} ${suffix}`;
+  }
+  return candidate;
+}
+
 function describeErrorPath(path, services) {
   if (Object.hasOwn(TOP_LEVEL_LABELS, path)) return TOP_LEVEL_LABELS[path];
   const match = /^services\[(\d+)\]\.(.+)$/.exec(path);
   if (!match) return null;
-  const field = /^ports\[\d+\]$/.test(match[2]) ? "Port" : Object.hasOwn(SERVICE_LABELS, match[2]) ? SERVICE_LABELS[match[2]] : null;
+  const field = /^ports\[\d+\]$/.test(match[2]) ? "Port" : /^secrets\[\d+\]\.ref$/.test(match[2]) ? "Reference name" : Object.hasOwn(SERVICE_LABELS, match[2]) ? SERVICE_LABELS[match[2]] : null;
   if (!field) return null;
   const name = Array.isArray(services) ? usableServiceName(services[Number(match[1])]) : null;
   return `${name || `Service ${Number(match[1]) + 1}`}: ${field}`;
@@ -287,7 +310,7 @@ function validateService(service, index, { catalog }, errors) {
           errors.push({ path: `${secretWhere}.setting`, code: "BLUEPRINT_SECRET_NOT_DECLARED", message: `${template.displayName || service.templateId} doesn't take a secret named ${secret.setting}.` });
         }
         if (typeof secret.ref !== "string" || !SECRET_REF_PATTERN.test(secret.ref)) {
-          errors.push({ path: `${secretWhere}.ref`, code: "BLUEPRINT_INVALID_SECRET_REF", message: `${secretWhere}.ref must be a reference name such as discord-bot-token, never the secret itself.` });
+          errors.push({ path: `${secretWhere}.ref`, code: "BLUEPRINT_INVALID_SECRET_REF", message: `${secretWhere}.ref must look like discord-bot-token (lowercase letters, digits and dashes), never the secret itself.` });
         }
         checkText(secret.label, { path: `${secretWhere}.label`, max: 60 }, errors);
       });
@@ -418,6 +441,27 @@ function validateBlueprint(input, { catalog = null, allowBuiltinSource = false }
           portOwners.set(port, service.key);
         }
       }
+    });
+    // Nor can they share a name: both would be installed under one server id,
+    // and the installer reuses an existing server of the same template.
+    const idOwners = new Map();
+    services.filter(isPlainObject).forEach((service) => {
+      const name = usableServiceName(service);
+      if (!name) return;
+      const id = serviceInstanceId(service);
+      const other = idOwners.get(id);
+      if (!other) {
+        idOwners.set(id, name);
+        return;
+      }
+      errors.push({
+        path: "services",
+        code: "BLUEPRINT_DUPLICATE_NAME",
+        message: other.toLowerCase() === name.toLowerCase()
+          ? `Two servers are named ${other}. Give each its own name.`
+          : `${other} and ${name} would both be installed as "${id}". Give one of them another name.`,
+        instanceId: id,
+      });
     });
   }
   let order = [];
@@ -606,10 +650,12 @@ module.exports = {
   orderServices,
   parseMemoryMb,
   serviceFromInstance,
+  serviceInstanceId,
   slugifyBlueprintId,
   summarizeRequirements,
   templateBlueprintCompatibility,
   templatePlatforms,
   templateRuntime,
+  uniqueServiceName,
   validateBlueprint,
 };

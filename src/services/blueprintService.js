@@ -370,7 +370,9 @@ async function createBlueprintFromServers({ nodeId = null, instanceIds = [], nam
     let key = service.key;
     let suffix = 2;
     while (services.some((entry) => entry.key === key)) key = `${service.key.slice(0, 28)}-${suffix++}`;
-    services.push({ ...service, key });
+    // This dialog has no name fields, so two servers with one display name are
+    // told apart here.
+    services.push({ ...service, key, name: model.uniqueServiceName(service.name, services) });
   }
   const label = String(name || "").trim() || (services.length === 1 ? `${services[0].name} Blueprint` : "Saved environment");
   return saveBlueprint({
@@ -387,6 +389,43 @@ function extractList(result, key) {
   if (Array.isArray(result)) return result;
   if (Array.isArray(result?.[key])) return result[key];
   return [];
+}
+
+// The server list, or an error. A reply without a list is a failed read, not
+// an empty computer.
+async function readInstances(nodeId) {
+  const result = await deps().listInstances({ nodeId });
+  if (!Array.isArray(result) && !Array.isArray(result?.instances)) throw blueprintError("WORKLOADS_UNREADABLE", "The server list couldn't be read.");
+  return extractList(result, "instances");
+}
+
+// What runs on a computer right now, for decisions that install or delete.
+// Throws when a list this decision needs can't be read: "couldn't check" must
+// never be taken as "nothing there". Docker that isn't running lists no
+// containers, although they exist.
+async function readWorkloads(nodeId, { docker = false, instances = true } = {}) {
+  const workloads = { instances: [], containers: [] };
+  if (instances) {
+    workloads.instances = await readInstances(nodeId).catch(() => {
+      throw blueprintError("WORKLOADS_UNREADABLE", "AnxHost couldn't read the servers on this computer, so it changed nothing. Check that the computer responds, then try again.");
+    });
+  }
+  const snapshot = await deps().getDockerSnapshot({ nodeId }).catch(() => null);
+  if (docker && !dockerAvailability(snapshot).available) {
+    throw blueprintError("WORKLOADS_UNREADABLE", "AnxHost couldn't read the Docker containers on this computer, so it changed nothing. Check that Docker is running, then try again.");
+  }
+  workloads.containers = extractList(snapshot, "containers");
+  return workloads;
+}
+
+function findWorkload(workloads, instanceId) {
+  return workloads.instances.find((entry) => entry?.id === instanceId)
+    || workloads.containers.find((entry) => entry?.name === instanceId)
+    || null;
+}
+
+function isWorkloadRunning(entry) {
+  return /^(running|starting|stopping|restarting|paused)$/i.test(String(entry?.state || "")) || /^up\b/i.test(String(entry?.status || ""));
 }
 
 function dockerAvailability(snapshot) {
@@ -423,7 +462,7 @@ async function collectFacts(blueprint, nodeId) {
     return facts;
   }
   const requests = [
-    d.listInstances({ nodeId }).then((value) => { facts.instances = extractList(value, "instances"); }).catch(() => { facts.instances = []; facts.instancesUnavailable = true; }),
+    readInstances(nodeId).then((instances) => { facts.instances = instances; }).catch(() => { facts.instances = []; facts.instancesUnavailable = true; }),
   ];
   // Docker is read even when no service needs it: containers' published
   // ports count as ports in use.
@@ -433,6 +472,7 @@ async function collectFacts(blueprint, nodeId) {
   }).catch((error) => {
     facts.docker = { available: false, reason: error?.code === "DOCKER_DISABLED" ? "Docker is turned off for this computer in AnxHost." : "Docker status couldn't be read." };
     facts.containers = [];
+    facts.containersUnavailable = true;
   }));
   for (const templateId of [...new Set(blueprint.services.map((service) => service.templateId))]) {
     requests.push(d.getInstallPlanPreview({ templateId, nodeId }).then((preview) => {
@@ -637,6 +677,9 @@ async function retryDeployment({ deploymentId, approvals = {}, secrets = {} } = 
   }
   validateApprovals(plan, approvals, secrets);
   const updated = await updateDeployment(deployment.id, (entry) => {
+    // Checked again inside the store's queue: two retries can pass the check
+    // above while both plans are being made.
+    if (ACTIVE_STATES.has(entry.state) || running.has(entry.id)) throw blueprintError("DEPLOYMENT_IN_PROGRESS", "This deployment is still running.");
     entry.state = "running";
     entry.attempts = (entry.attempts || 1) + 1;
     entry.finishedAt = null;
@@ -644,8 +687,8 @@ async function retryDeployment({ deploymentId, approvals = {}, secrets = {} } = 
       if (service.state !== "done") {
         service.state = "pending";
         service.error = null;
-      } else if (service.backup && service.backup.state === "failed") {
-        service.backup.state = "pending";
+      } else if (service.backup && service.backup.state !== "done") {
+        service.backup = { ...service.backup, state: "pending", error: undefined };
       }
     }
     logLine(entry, `Retry ${entry.attempts} approved.`);
@@ -691,13 +734,33 @@ function ownsInstance(service) {
   return Boolean(service?.createdByDeployment || (service?.installAttempted && service.existedBefore === false));
 }
 
-async function instanceExists(nodeId, instanceId) {
-  const d = deps();
-  const listed = await d.listInstances({ nodeId }).catch(() => null);
-  const instances = extractList(listed, "instances");
-  if (instances.some((entry) => entry?.id === instanceId)) return true;
-  const snapshot = await d.getDockerSnapshot({ nodeId }).catch(() => null);
-  return extractList(snapshot, "containers").some((entry) => entry?.name === instanceId);
+// Saves a service's backup schedule and records the outcome. A failure keeps
+// the server and leaves the schedule for Retry.
+async function saveServiceBackups(id, nodeId, service, instanceId) {
+  try {
+    await deps().saveBackupSchedule({
+      nodeId: nodeId || undefined,
+      instanceId,
+      enabled: true,
+      type: service.backup.type || "full",
+      intervalHours: service.backup.intervalHours,
+      ...(service.backup.keepLast ? { keepLast: service.backup.keepLast } : {}),
+      ...(service.backup.maxAgeDays ? { maxAgeDays: service.backup.maxAgeDays } : {}),
+    });
+    await updateDeployment(id, (entry) => {
+      const target = entry.services.find((item) => item.key === service.key);
+      target.backup = { ...(target.backup || {}), state: "done", error: undefined };
+      logLine(entry, `Backups set for ${target.name}: every ${service.backup.intervalHours} h.`);
+      return entry;
+    });
+  } catch (error) {
+    await updateDeployment(id, (entry) => {
+      const target = entry.services.find((item) => item.key === service.key);
+      target.backup = { ...(target.backup || {}), state: "failed", error: safeError(error) };
+      logLine(entry, `${target.name} is installed, but its backup schedule wasn't saved: ${safeError(error).message}`);
+      return entry;
+    });
+  }
 }
 
 async function runDeployment(id, { approvals = {}, secrets = {} }, handle) {
@@ -709,24 +772,46 @@ async function runDeployment(id, { approvals = {}, secrets = {} }, handle) {
   for (const key of order) {
     const current = findDeployment(id);
     const record = current.services.find((entry) => entry.key === key);
-    if (!record || record.state === "done") continue;
+    if (!record) continue;
     if (handle.cancelRequested) break;
     const service = blueprint.services.find((entry) => entry.key === key);
+    const wantsBackups = Boolean(service.backup && service.backup.enabled !== false);
+    if (record.state === "done") {
+      // Installed by an earlier attempt: only a schedule that wasn't saved is
+      // left to do.
+      if (wantsBackups && record.backup?.state === "pending") await saveServiceBackups(id, initial.nodeId, service, record.instanceId);
+      continue;
+    }
     const blockedBy = (service.dependsOn || []).find((dependency) => current.services.find((entry) => entry.key === dependency)?.state !== "done");
     if (blockedBy) {
+      const blockedByName = current.services.find((entry) => entry.key === blockedBy)?.name || blockedBy;
       await updateDeployment(id, (entry) => {
         const target = entry.services.find((item) => item.key === key);
         target.state = "skipped";
-        target.error = { code: "DEPENDENCY_NOT_READY", message: `Skipped because ${blockedBy} didn't install.` };
-        logLine(entry, `${target.name} skipped: ${blockedBy} didn't install.`);
+        target.error = { code: "DEPENDENCY_NOT_READY", message: `Skipped because ${blockedByName} didn't install.` };
+        logLine(entry, `${target.name} skipped: ${blockedByName} didn't install.`);
         return entry;
       });
       continue;
     }
     const instanceId = record.instanceId || serviceInstanceId(service);
     // Race protection: a server with this name may have appeared since the
-    // plan. Unless this deployment created it, it is never touched.
-    const exists = await instanceExists(initial.nodeId, instanceId);
+    // plan. Unless this deployment created it, it is never touched. If that
+    // can't be checked, nothing is installed: the installer would reuse an
+    // existing server of the same template.
+    let exists;
+    try {
+      exists = Boolean(findWorkload(await readWorkloads(initial.nodeId, { docker: record.runtime === "docker" }), instanceId));
+    } catch (error) {
+      await updateDeployment(id, (entry) => {
+        const target = entry.services.find((item) => item.key === key);
+        target.state = "failed";
+        target.error = safeError(error);
+        logLine(entry, `${target.name} not installed: ${target.error.message}`);
+        return entry;
+      });
+      continue;
+    }
     if (exists && !ownsInstance(record)) {
       await updateDeployment(id, (entry) => {
         const target = entry.services.find((item) => item.key === key);
@@ -737,6 +822,7 @@ async function runDeployment(id, { approvals = {}, secrets = {} }, handle) {
       });
       continue;
     }
+    let installRun = 1;
     await updateDeployment(id, (entry) => {
       const target = entry.services.find((item) => item.key === key);
       target.state = "installing";
@@ -746,6 +832,11 @@ async function runDeployment(id, { approvals = {}, secrets = {} }, handle) {
       // knows the server under this name was started by this deployment.
       if (!target.installAttempted) target.existedBefore = exists;
       target.installAttempted = true;
+      // The job store replays a finished install for the same key. That is
+      // right while its server exists (the app stopped before this record was
+      // saved) and wrong once it is gone: nothing would be installed.
+      if (!exists) target.installRun = (target.installRun || 0) + 1;
+      installRun = target.installRun || 1;
       logLine(entry, `Installing ${target.name} (${target.templateName}).`);
       return entry;
     });
@@ -771,7 +862,7 @@ async function runDeployment(id, { approvals = {}, secrets = {} }, handle) {
         // A replay of a finished install (app restarted after the install
         // but before this record saved) returns the earlier result instead
         // of installing twice.
-        idempotencyKey: `blueprint:${id.slice(0, 24)}:${key}`,
+        idempotencyKey: `blueprint:${id.slice(0, 24)}:${key}:${installRun}`,
         options,
       });
       const installedId = result?.instance?.id || result?.container?.name || instanceId;
@@ -788,32 +879,7 @@ async function runDeployment(id, { approvals = {}, secrets = {} }, handle) {
         logLine(entry, `${target.name} installed as ${installedId}.`);
         return entry;
       });
-      if (service.backup && service.backup.enabled !== false) {
-        try {
-          await d.saveBackupSchedule({
-            nodeId: initial.nodeId || undefined,
-            instanceId: installedId,
-            enabled: true,
-            type: service.backup.type || "full",
-            intervalHours: service.backup.intervalHours,
-            ...(service.backup.keepLast ? { keepLast: service.backup.keepLast } : {}),
-            ...(service.backup.maxAgeDays ? { maxAgeDays: service.backup.maxAgeDays } : {}),
-          });
-          await updateDeployment(id, (entry) => {
-            const target = entry.services.find((item) => item.key === key);
-            target.backup = { ...(target.backup || {}), state: "done" };
-            logLine(entry, `Backups set for ${target.name}: every ${service.backup.intervalHours} h.`);
-            return entry;
-          });
-        } catch (error) {
-          await updateDeployment(id, (entry) => {
-            const target = entry.services.find((item) => item.key === key);
-            target.backup = { ...(target.backup || {}), state: "failed", error: safeError(error) };
-            logLine(entry, `${target.name} installed, but its backup schedule wasn't saved: ${safeError(error).message}`);
-            return entry;
-          });
-        }
-      }
+      if (wantsBackups) await saveServiceBackups(id, initial.nodeId, service, installedId);
       await updateDeployment(id, (entry) => {
         const target = entry.services.find((item) => item.key === key);
         target.state = "done";
@@ -824,15 +890,22 @@ async function runDeployment(id, { approvals = {}, secrets = {} }, handle) {
       const failure = safeError(error);
       // A native install that fails keeps its server folder on purpose (the
       // Marketplace reuses it on retry). Whether it was left behind is
-      // checked, so clean-up knows what this deployment created.
-      const leftBehind = !exists && await instanceExists(initial.nodeId, instanceId).catch(() => false);
-      // (existedBefore was saved as false above, so ownership survives.)
+      // checked, so clean-up knows what this deployment created. null means it
+      // couldn't be checked; the deployment then keeps its claim on the name.
+      const leftBehind = await readWorkloads(initial.nodeId, { docker: record.runtime === "docker" })
+        .then((workloads) => Boolean(findWorkload(workloads, instanceId)), () => null);
       await updateDeployment(id, (entry) => {
         const target = entry.services.find((item) => item.key === key);
         target.state = failure.code === "INSTALL_CANCELLED" ? "cancelled" : "failed";
         target.error = failure;
         target.finishedAt = d.now().toISOString();
-        if (leftBehind) target.createdByDeployment = true;
+        if (leftBehind && !exists) target.createdByDeployment = true;
+        if (leftBehind === false) {
+          // Nothing is there, so nothing is owned: a server made by hand under
+          // this name later is the user's, not this deployment's.
+          target.createdByDeployment = false;
+          target.installAttempted = false;
+        }
         logLine(entry, `${target.name} failed: ${failure.message}`);
         return entry;
       });
@@ -843,10 +916,10 @@ async function runDeployment(id, { approvals = {}, secrets = {} }, handle) {
       for (const service of entry.services) if (service.state === "pending") service.state = "cancelled";
     }
     const states = entry.services.map((service) => service.state);
-    const backupFailed = entry.services.some((service) => service.backup?.state === "failed");
+    const backupMissing = entry.services.some((service) => service.state === "done" && service.backup && service.backup.state !== "done");
     const allDone = states.every((state) => state === "done");
     const anyDone = states.some((state) => state === "done");
-    entry.state = allDone && !backupFailed
+    entry.state = allDone && !backupMissing
       ? "succeeded"
       : handle.cancelRequested
         ? "cancelled"
@@ -907,9 +980,15 @@ async function removeDeployment({ deploymentId, removeCreated = false } = {}) {
     const d = deps();
     for (const service of deployment.services) {
       if (!ownsInstance(service) || !service.instanceId) continue;
-      // Only remove what is actually there under the recorded name.
-      if (!await instanceExists(deployment.nodeId, service.instanceId).catch(() => false)) continue;
       try {
+        // Only remove what is actually there under the recorded name. When
+        // that can't be checked, the record stays.
+        const docker = service.runtime === "docker";
+        const workloads = await readWorkloads(deployment.nodeId, { docker, instances: !docker });
+        const found = findWorkload({ instances: workloads.instances, containers: docker ? workloads.containers : [] }, service.instanceId);
+        if (!found) continue;
+        // Checked here because removing a container is "docker rm -f".
+        if (isWorkloadRunning(found)) throw blueprintError("WORKLOAD_RUNNING", "It's running. Stop it first, then remove it.");
         if (service.runtime === "docker") await d.deleteDockerContainer(service.instanceId, { nodeId: deployment.nodeId || undefined });
         else await d.deleteInstance(service.instanceId, { nodeId: deployment.nodeId || undefined });
         removed.push(service.instanceId);
