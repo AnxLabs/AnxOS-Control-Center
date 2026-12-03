@@ -1097,6 +1097,12 @@ function coerceNumber(value, fallback) {
   return Number.isFinite(number) ? number : fallback;
 }
 
+// The first value that is a real count. Unlike coerceNumber, null and a
+// missing value stay unknown (null) instead of becoming 0.
+function firstCount(...values) {
+  return values.find((value) => Number.isInteger(value) && value >= 0) ?? null;
+}
+
 function normalizeSummary(payload, containers) {
   const unwrapped = unwrapPayload(payload, "summary") || {};
   const snapshot = payload && typeof payload === "object" && !Array.isArray(payload) ? payload : {};
@@ -1105,6 +1111,7 @@ function normalizeSummary(payload, containers) {
 
   const installed = coerceBoolean(snapshot.installed ?? summary.installed, true);
   const daemonRunning = coerceBoolean(snapshot.daemonRunning ?? summary.daemonRunning, true);
+  const containersListed = Array.isArray(unwrapPayload(payload, "containers"));
 
   return {
     installed,
@@ -1115,6 +1122,10 @@ function normalizeSummary(payload, containers) {
       daemonRunning,
       runningContainers: coerceNumber(summary.runningContainers ?? snapshot.runningContainers, runningContainers.length),
       totalContainers: coerceNumber(summary.totalContainers ?? snapshot.totalContainers, containers.length),
+      stoppedContainers: firstCount(summary.stoppedContainers, snapshot.stoppedContainers, containersListed ? containers.length - runningContainers.length : null),
+      images: firstCount(summary.images, snapshot.imageCount),
+      volumes: firstCount(summary.volumes, snapshot.volumeCount),
+      networks: firstCount(summary.networks, snapshot.networkCount),
     },
     lastCheckedAt: snapshot.lastCheckedAt || summary.lastCheckedAt || new Date().toISOString(),
     diagnostics: {

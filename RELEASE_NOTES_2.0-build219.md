@@ -18,6 +18,7 @@ Build 219 makes your infrastructure reusable. A Blueprint describes a whole setu
 
 - **The Sharing page could show Playit's address for AnxHost Relay** (Build 218 and earlier).
 - **The sidebar could overflow a short window** now that it has one more entry.
+- **Docker's Stopped, Images and Volumes totals** always showed "—" for computers connected through their Agent. They show the real numbers, and "—" only when a total couldn't be read.
 
 ## Security
 

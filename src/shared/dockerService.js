@@ -814,29 +814,34 @@ async function getDockerSnapshot() {
   const [containers, stats, images, volumes, networks, diskUsage] = await Promise.all([
     listContainersRaw({ dockerPath }),
     listStatsRaw(null, optionalSnapshotOptions).catch(() => []),
-    listImagesRaw(optionalSnapshotOptions).catch(() => []),
-    listVolumesRaw(optionalSnapshotOptions).catch(() => []),
-    listNetworksRaw(optionalSnapshotOptions).catch(() => []),
+    // null, not []: a read that failed or timed out is an unknown count, and
+    // an empty list would be shown as 0.
+    listImagesRaw(optionalSnapshotOptions).catch(() => null),
+    listVolumesRaw(optionalSnapshotOptions).catch(() => null),
+    listNetworksRaw(optionalSnapshotOptions).catch(() => null),
     getDockerDiskUsage(optionalSnapshotOptions).catch(() => ({ rows: [], summary: null })),
   ]);
   const containersWithStats = attachStats(containers, stats);
   const containerSummary = summarizeContainers(containersWithStats);
+  const imageCount = images?.length ?? null;
+  const volumeCount = volumes?.length ?? null;
+  const networkCount = networks?.length ?? null;
 
   return {
     ...status,
-    images: images.length,
-    imageCount: images.length,
-    volumeCount: volumes.length,
-    networkCount: networks.length,
+    images: imageCount,
+    imageCount,
+    volumeCount,
+    networkCount,
     diskUsage,
     containers: containersWithStats,
     summary: {
       installed: status.installed,
       daemonRunning: status.daemonRunning,
       ...containerSummary,
-      images: images.length,
-      volumes: volumes.length,
-      networks: networks.length,
+      images: imageCount,
+      volumes: volumeCount,
+      networks: networkCount,
       diskUsage: diskUsage.summary,
     },
     lastCheckedAt: new Date().toISOString(),

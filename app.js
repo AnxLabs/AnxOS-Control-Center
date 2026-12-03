@@ -12650,9 +12650,9 @@ function captureDockerDiagnostics(snapshot = latestDockerSnapshot, state = docke
         running: snapshot?.summary?.runningContainers ?? 0,
         stopped: snapshot?.summary?.stoppedContainers ?? 0,
       },
-      imageCount: snapshot?.summary?.images ?? snapshot?.imageCount ?? 0,
-      volumeCount: snapshot?.summary?.volumes ?? snapshot?.volumeCount ?? 0,
-      networkCount: snapshot?.summary?.networks ?? snapshot?.networkCount ?? 0,
+      imageCount: snapshot?.summary?.images ?? snapshot?.imageCount ?? null,
+      volumeCount: snapshot?.summary?.volumes ?? snapshot?.volumeCount ?? null,
+      networkCount: snapshot?.summary?.networks ?? snapshot?.networkCount ?? null,
       failedContainers: getDockerContainers(snapshot)
         .filter((container) => /exited|dead|unhealthy/i.test(`${container.status || ""} ${container.health || ""}`))
         .slice(0, 12)

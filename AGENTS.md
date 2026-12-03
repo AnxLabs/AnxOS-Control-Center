@@ -1582,6 +1582,23 @@ Use this section to accumulate verified project knowledge over time. Add entries
   least one invalid value per form. Then read the refusal as a user would.
   Compare `innerText` with `textContent` when the case of the text matters.
 
+### 2026-12-02 — Docker totals were "—" for every remote computer
+
+- **Problem:** The Docker page showed Running, but "—" for Stopped, Images and
+  Volumes, on every computer read through its Agent. Found while accepting
+  Build 219 RC2; the defect is as old as the Agent path.
+- **Cause:** `normalizeSummary` in `agentClient.js` copied only two of the
+  counts the Agent sends. The only UI check that looked at these tiles replaced
+  the IPC reply with a complete one, so it never went through the normaliser.
+  Behind it, `getDockerSnapshot` turned a failed read into an empty list,
+  which counts as 0.
+- **Resolution:** The counts pass through, and a read that fails is `null`
+  from the source to the tile. `docker-snapshot-counts-smoke` fakes only the
+  docker program and follows its output through every layer.
+- **Lesson:** Before passing a dropped value through, check how its producer
+  reports failure. Otherwise an honest "—" becomes a wrong 0. Fake the
+  outermost program, not the layer whose translation is under test.
+
 ## Future Improvements
 
 Keep optional ideas separate from active work. An item in this list is not authorization to implement it.

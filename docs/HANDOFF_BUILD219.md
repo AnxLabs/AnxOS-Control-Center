@@ -335,10 +335,16 @@ was tested with RC1.
 Cause, fix and lesson are in `AGENTS.md`. `blueprint-smoke` M13 and
 `blueprints-ui-qa` B9 fail on the RC2 code.
 
-**Seen, not caused by Build 219, not changed.** Docker's Stopped, Images and
-Volumes tiles always show "—" for a computer read through its Agent:
-`normalizeSummary` in `src/services/agentClient.js` has kept only Running and
-Total since it was written (`00e0f3fd`).
+**Seen, not caused by Build 219, fixed at the owner's request and included in
+RC3 with their approval.** Docker's Stopped, Images and Volumes tiles always
+showed "—" for a computer read through its Agent: `normalizeSummary` in
+`src/services/agentClient.js` had kept only Running and Total since it was
+written (`00e0f3fd`). The counts now pass through. A failed or timed-out read
+(2.5 s limit) is unknown instead of an empty list, which would have shown as 0.
+An Agent older than Build 219 still sends 0 for a failed read, and the app
+can't tell that from a real 0. `docker-snapshot-counts-smoke` runs the docker
+output through the shared snapshot, the Agent's route, agentClient and the tile
+code. It failed 0/6 before the fix.
 
 ### Validation for RC3 (2026-12-02, on `bfa655bf`)
 
@@ -348,6 +354,12 @@ Total since it was written (`00e0f3fd`).
 - `npm run qa:release`: 160/160. The real Local Agent logged 9 refusals, all
   during the real-app UI suites (the known residual).
 - `node --check` on every changed script and `git diff --check` are clean.
+
+Again with the Docker fix on top, before it was committed:
+
+- `docker-snapshot-counts-smoke` 6/6 and 17 related suites.
+- `npm run rc:validate`: 453/453, 0 new refusals at the real Local Agent.
+- `npm run qa:release`: 161/161, 9 refusals (the same residual).
 
 ## Deferred, honestly
 
