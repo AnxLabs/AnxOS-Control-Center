@@ -198,7 +198,7 @@ async function main() {
   const startMs = Date.now();
 
   qaUserDataDir = fs.mkdtempSync(path.join(os.tmpdir(), "anx-qa-onboarding-profile-"));
-  qaEnvironment = createIsolatedQaEnv("anx-qa-onboarding-config-");
+  qaEnvironment = createIsolatedQaEnv("anx-qa-onboarding-config-", { freshAgentConfig: true });
   stage("electron-launch-start");
   const app = await electron.launch({
     args: [`--user-data-dir=${qaUserDataDir}`, "--no-sandbox", root, "--qa-mode"],

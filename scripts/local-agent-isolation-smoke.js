@@ -12,6 +12,14 @@
 // L3 saveNode plus a default listNodes under pinAgentRoots makes no
 //    connection to the real Agent port (fails on the opt-in helper).
 // L4 the seven suites that leaked isolate their config folder.
+// L5 the real-app suites' environment (createIsolatedQaEnv) isolates discovery
+//    too: the same calls with its environment stay off the real Agent port
+//    (fails on the helper that set only AGENT_URL). So does the saved Agent
+//    address, which the app tests at startup; only the fresh-install suite
+//    lets the app create that file.
+// L6 a real-app suite fails when the guard in its app refused a connection or
+//    never loaded; a listed product defect is printed and doesn't fail it.
+// L7 every script that launches the app uses that environment.
 const assert = require("assert");
 const fs = require("fs");
 const http = require("http");
@@ -35,9 +43,8 @@ function runNode(args, options = {}) {
   return spawnSync(process.execPath, args, { cwd: repoRoot, encoding: "utf8", timeout: 60000, env: childEnv(options.env) });
 }
 
-async function childSaveNode() {
-  const { pinAgentRoots } = require("../test-helpers/pin-agent-roots");
-  pinAgentRoots("anx-local-agent-isolation-");
+async function childSaveNode(prepare) {
+  prepare();
   const nodeService = require("../src/services/nodeService");
   const token = "isolation-token";
   const server = http.createServer((request, response) => {
@@ -116,8 +123,75 @@ function checkLeakedSuites() {
   console.log(`L4 the ${suites.length} suites that leaked isolate discovery: ok`);
 }
 
+function checkRealAppEnvironment() {
+  const result = runNode(["-r", guardPath, __filename, "--child-qa-env"]);
+  assert.strictEqual(result.status, 0, `L5: discovery in the real-app environment must not reach the real Agent port:\n${result.stderr.slice(-800)}`);
+  const saved = runNode(["-e", `
+    const { createIsolatedQaEnv } = require("./scripts/test-helpers/isolated-qa-env");
+    const { agentUrl } = (() => { const qa = createIsolatedQaEnv("anx-isolation-saved-"); try { return JSON.parse(require("fs").readFileSync(require("path").join(qa.configDir, "agent.json"), "utf8")); } finally { qa.cleanup(); } })();
+    console.log(agentUrl);`]);
+  assert.strictEqual(saved.status, 0, `L5: the environment must hold a saved Agent address: ${saved.stderr.slice(-400)}`);
+  assert.strictEqual(saved.stdout.trim(), "http://127.0.0.1:9", "L5: the saved Agent address must be a closed port");
+  const fresh = fs.readdirSync(__dirname).filter((name) => name.endsWith(".js") && name !== path.basename(__filename) && /freshAgentConfig:\s*true/.test(fs.readFileSync(path.join(__dirname, name), "utf8")));
+  assert.deepStrictEqual(fresh, ["onboarding-fresh-install-smoke.js"], "L5: only the fresh-install suite may leave agent.json to the app");
+  console.log("L5 the real-app suites' environment stays off the real Agent: ok");
+}
+
+function checkRealAppGuard() {
+  // Stands in for the app: a launch writes what the guard would have logged.
+  const suite = (entries, launches = 1) => runNode(["-e", `
+    const { _electron: electron } = require("playwright-core");
+    let args = [];
+    electron.launch = async (options) => { args = options.args; return {}; };
+    const { createIsolatedQaEnv } = require("./scripts/test-helpers/isolated-qa-env");
+    const qa = createIsolatedQaEnv("anx-isolation-guard-");
+    (async () => {
+      for (let i = 0; i < ${launches}; i += 1) await electron.launch({ args: ["app"] });
+      require("fs").writeFileSync(qa.env.ANXOS_REAL_AGENT_GUARD_LOG, ${JSON.stringify(entries.map((entry) => JSON.stringify(entry)).join("\n"))});
+      qa.cleanup();
+      console.log(JSON.stringify(args));
+      process.exit(0);
+    })();`]);
+  const refusal = (name) => ({ target: "127.0.0.1:47131", stack: ["at node:internal/x", `at ${name} (src/services/x.js:1:1)`] });
+  const clean = suite([{ loaded: true }]);
+  assert.strictEqual(clean.status, 0, `L6: a run with no refusal must pass: ${clean.stderr}`);
+  const args = JSON.parse(clean.stdout.trim().split("\n").pop());
+  assert.deepStrictEqual([args[0], path.resolve(args[1]), args[2]], ["-r", guardPath, "app"], "L6: the launched app must load the guard");
+  const leak = suite([{ loaded: true }, refusal("discoverLocalAgentNode")]);
+  assert.strictEqual(leak.status, 1, "L6: a refused connection must fail the suite, even after process.exit(0)");
+  assert.match(leak.stderr, /FAIL: the app under test[\s\S]*discoverLocalAgentNode/, "L6: the failure must name the caller");
+  const known = suite([{ loaded: true }, refusal("assertProviderInstallDiskSpace")]);
+  assert.strictEqual(known.status, 0, `L6: a listed product defect must not fail the suite: ${known.stderr}`);
+  assert.match(known.stderr, /known product defect[\s\S]*assertProviderInstallDiskSpace/, "L6: a listed product defect must be printed");
+  const unguarded = suite([{ loaded: true }], 2);
+  assert.strictEqual(unguarded.status, 1, "L6: an app that ran without the guard must fail the suite");
+  console.log("L6 a real-app suite fails on a refusal or a missing guard: ok");
+}
+
+function checkRealAppSuites() {
+  const launchers = [];
+  for (const folder of [__dirname, path.join(__dirname, "test-helpers")]) {
+    for (const name of fs.readdirSync(folder).filter((entry) => entry.endsWith(".js"))) {
+      const source = fs.readFileSync(path.join(folder, name), "utf8");
+      if (name === path.basename(__filename) || !/\belectron\.launch\(/.test(source)) continue;
+      launchers.push(name);
+      assert(source.includes("createIsolatedQaEnv("), `L7: ${name} launches the app without createIsolatedQaEnv`);
+    }
+  }
+  assert(launchers.length > 25, `L7: expected the real-app suites, found ${launchers.length}`);
+  console.log(`L7 all ${launchers.length} scripts that launch the app use the isolated environment: ok`);
+}
+
 if (process.argv.includes("--child-save-node")) {
-  childSaveNode().catch((error) => {
+  childSaveNode(() => require("../test-helpers/pin-agent-roots").pinAgentRoots("anx-local-agent-isolation-")).catch((error) => {
+    console.error(error);
+    process.exit(1);
+  });
+} else if (process.argv.includes("--child-qa-env")) {
+  const { createIsolatedQaEnv } = require("./test-helpers/isolated-qa-env");
+  const qa = createIsolatedQaEnv("anx-local-agent-isolation-qa-");
+  process.on("exit", () => qa.cleanup());
+  childSaveNode(() => Object.assign(process.env, qa.env)).catch((error) => {
     console.error(error);
     process.exit(1);
   });
@@ -126,5 +200,8 @@ if (process.argv.includes("--child-save-node")) {
   checkPinDefaults();
   checkSaveNode();
   checkLeakedSuites();
+  checkRealAppEnvironment();
+  checkRealAppGuard();
+  checkRealAppSuites();
   console.log("Local Agent isolation smoke checks passed.");
 }

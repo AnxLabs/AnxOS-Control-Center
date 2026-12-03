@@ -1675,6 +1675,24 @@ Use this section to accumulate verified project knowledge over time. Add entries
   - When acceptance finds a third defect in one feature, stop fixing one at a
     time and read the whole feature.
 
+### 2026-12-03 — The real-app UI tests still reached the real Local Agent
+
+- **Problem:** `qa:release` made the developer's real Local Agent refuse 9 to 15
+  requests per run, after the hermetic suites had been fixed.
+- **Cause:** `createIsolatedQaEnv` set only `AGENT_URL`. Discovery reads its port
+  from `agent-runtime.json`, and startup tests the address saved in
+  `agent.json`. Without those files both fall back to 127.0.0.1:47131. Some
+  suites wrote one or both themselves; others didn't. One more caller was the
+  product: the Marketplace disk check for "This PC" asks the Agent.
+- **Resolution:** The helper writes both files with closed ports. It also loads
+  `forbid-real-local-agent.js` into every app launched from the checkout; a
+  refused connection, or a guard that never loaded, fails the suite.
+  `local-agent-isolation-smoke` L5–L7.
+- **Lesson:** Every fallback to a real address is its own leak: list them all
+  (environment, config file, runtime file, constant) before calling a test
+  isolated. Log the caller's stack when a guard refuses something. It separated
+  test leaks from a product defect that had looked like the same noise.
+
 ## Future Improvements
 
 Keep optional ideas separate from active work. An item in this list is not authorization to implement it.

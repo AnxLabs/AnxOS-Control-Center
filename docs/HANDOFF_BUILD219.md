@@ -568,8 +568,35 @@ computer.
   earlier rounds): two more Local Agent discovery bursts, when other suites'
   test apps were running. `createIsolatedQaEnv` sets no
   `agent-runtime.json`, so discovery in a test app asks the default port 47131.
-  Test helper only, older than this fix, not changed here.
+  Test helper only, older than this fix, fixed afterwards (below).
 - `node --check` on every changed script and `git diff --check` are clean.
+
+### Real-app UI tests kept off the real Local Agent (2026-12-03, test code only)
+
+- `createIsolatedQaEnv` points Local Agent discovery and the saved Agent
+  address at closed ports. Only the fresh-install suite lets the app create
+  `agent.json`.
+- Every app a suite launches from the checkout loads
+  `test-helpers/forbid-real-local-agent.js`, which refuses the connection. The
+  suite then fails and names the caller. It also fails if the guard never loaded.
+  A packaged app can't load the guard.
+- `local-agent-isolation-smoke` L5 fails on the old helper (4 connections). L6
+  covers the guard, L7 every script that launches the app.
+- `npm run qa:release`: 161/161, 0 refusals at the real Local Agent. 14 real-app
+  suites outside the tier passed too. Not run: `build214-ui-qa`,
+  `build215-ui-qa` (Docker), `upgrade-from-215-ui-qa`,
+  `mixed-version-215-agent-ui-qa` and the screenshot and performance scripts.
+  `rc:validate` was not rerun in full.
+
+**Product defect found, older than Build 219, not fixed.** With "This PC" (the
+application host) as the target, the Marketplace disk check
+(`assertProviderInstallDiskSpace`) asks the configured Agent address for disk
+space instead of reading this PC's disk. Reproduced with no Agent answering: the
+check returns `DISK_SPACE_CHECK_UNAVAILABLE`. From the code, that stops a
+modpack install on "This PC", and View Install Plan can't report disk space.
+Blueprints read this PC's disk themselves. The guard lists this caller as known:
+refused and printed, but it doesn't fail the suite. Remove it from
+`KNOWN_PRODUCT_CALLERS` when the product is fixed.
 
 ## Deferred, honestly
 
