@@ -618,7 +618,7 @@
       box.append(field("Memory", memory, "Such as 512M or 4G. Used for the estimate on the Review step."));
       if (template?.minecraft) {
         const version = input(service.minecraftVersion || "latest", { maxLength: 12 });
-        version.addEventListener("input", () => { service.minecraftVersion = version.value.trim() || "latest"; });
+        version.addEventListener("input", () => { service.minecraftVersion = version.value.trim().toLowerCase() || "latest"; });
         box.append(field("Minecraft version", version, "\"latest\" or a version such as 1.21.4."));
       }
       const others = draft.services.filter((entry) => entry.key !== service.key);

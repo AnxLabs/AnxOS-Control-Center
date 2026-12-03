@@ -155,6 +155,37 @@ async function modelChecks() {
       assert.strictEqual(result.ok, true, `${entry.id}: ${JSON.stringify(result.errors)}`);
     }
   });
+  await check("M13", "errors a person can fix name the field as the editor does, not its JSON path", () => {
+    const messageFor = (mutate, source = base()) => {
+      mutate(source);
+      const result = model.validateBlueprint(source, { catalog });
+      assert.strictEqual(result.ok, false);
+      return result.errors.map((error) => error.message);
+    };
+    const minecraft = () => ({ ...base(), services: [{ key: "mc", name: "Friends", templateId: "minecraft-paper", minecraftVersion: "latest", backup: { intervalHours: 6, keepLast: 12 } }] });
+    const cases = [
+      [(doc) => { doc.name = ""; }, base(), "Name is required."],
+      [(doc) => { doc.services[0].name = ""; }, base(), "Service 1: Server name is required."],
+      [(doc) => { doc.services[0].ports = [NaN]; }, base(), /^Database: Port must be a whole number from \d+ to \d+\.$/],
+      [(doc) => { doc.services[1].memory = "lots"; }, base(), "Website: Memory must look like 512M or 4G."],
+      [(doc) => { doc.services[0].minecraftVersion = "newest"; }, minecraft(), 'Friends: Minecraft version must be "latest" or a version such as 1.21.4.'],
+      [(doc) => { doc.services[0].backup.intervalHours = 9999; }, minecraft(), /^Friends: Scheduled backups "Every \(hours\)" must be a whole number from 1 to \d+\.$/],
+      [(doc) => { doc.services[0].backup.keepLast = -1; }, minecraft(), /^Friends: Scheduled backups "Keep the last" must be a whole number from 1 to \d+\.$/],
+    ];
+    for (const [mutate, source, expected] of cases) {
+      const messages = messageFor(mutate, source);
+      assert.ok(messages.some((message) => (expected instanceof RegExp ? expected.test(message) : message === expected)), `${expected}: got ${JSON.stringify(messages)}`);
+      assert.ok(messages.every((message) => !/services\[|minecraftVersion|intervalHours|keepLast/.test(message)), JSON.stringify(messages));
+    }
+    // A name that itself is unsafe or too long is never repeated in a message.
+    assert.ok(messageFor((doc) => { doc.services[0].name = `x${String.fromCharCode(0x202e)}y`; }).every((message) => message.startsWith("Service 1: ")));
+    assert.ok(messageFor((doc) => { doc.services[0].name = "y".repeat(500); }).every((message) => message.startsWith("Service 1: ")));
+    // Fields only a hand-written file can carry keep their exact place in it.
+    assert.ok(messageFor((doc) => { doc.services[0].command = "x"; })[0].startsWith("services[0].command is not allowed."));
+    // Every error still carries the machine-readable path.
+    const raw = model.validateBlueprint({ ...minecraft(), services: [{ ...minecraft().services[0], minecraftVersion: "newest" }] }, { catalog });
+    assert.strictEqual(raw.errors[0].path, "services[0].minecraftVersion");
+  });
   await check("M12", "a server becomes a service without paths, environment or secrets", () => {
     const serviceEntry = model.serviceFromInstance({ id: "mc", displayName: "Friends", templateId: "minecraft-paper", ports: [25570], memory: "6G", version: "1.21.4", workingDirectory: "C:/secret", environment: { RCON_PASSWORD: "x" } }, catalog);
     assert.deepStrictEqual(serviceEntry, { key: "minecraft-paper", name: "Friends", templateId: "minecraft-paper", autoStart: false, ports: [25570], memory: "6G", minecraftVersion: "1.21.4" });

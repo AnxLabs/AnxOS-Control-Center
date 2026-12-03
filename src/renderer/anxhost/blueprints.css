@@ -191,6 +191,14 @@
   gap: var(--ahx-space-1);
 }
 
+/* A field label is in capitals; its hint is a sentence, and may hold text to
+   type exactly as written ("latest", a secret's reference name). */
+:root[data-shell="ahx"] .blueprint-field > .blueprints-muted {
+  font-weight: var(--ahx-weight-regular, 400);
+  letter-spacing: normal;
+  text-transform: none;
+}
+
 :root[data-shell="ahx"] .blueprint-editor__services {
   display: flex;
   flex-direction: column;

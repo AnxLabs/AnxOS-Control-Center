@@ -134,6 +134,39 @@ function checkInteger(value, { path, min, max }, errors) {
   return true;
 }
 
+// Names of the fields a person can change, as the Blueprint editor shows
+// them. Anything else (keys, unknown or forbidden fields) can only come from a
+// hand-written file, so its message keeps the exact place in that file.
+const TOP_LEVEL_LABELS = Object.freeze({ name: "Name", description: "Description" });
+const SERVICE_LABELS = Object.freeze({
+  name: "Server name",
+  ports: "Ports",
+  memory: "Memory",
+  minecraftVersion: "Minecraft version",
+  "backup.intervalHours": "Scheduled backups \"Every (hours)\"",
+  "backup.keepLast": "Scheduled backups \"Keep the last\"",
+});
+
+function describeErrorPath(path, services) {
+  if (Object.hasOwn(TOP_LEVEL_LABELS, path)) return TOP_LEVEL_LABELS[path];
+  const match = /^services\[(\d+)\]\.(.+)$/.exec(path);
+  if (!match) return null;
+  const field = /^ports\[\d+\]$/.test(match[2]) ? "Port" : Object.hasOwn(SERVICE_LABELS, match[2]) ? SERVICE_LABELS[match[2]] : null;
+  if (!field) return null;
+  // The name is the author's text: use it only when it is a valid one.
+  const name = Array.isArray(services) ? services[Number(match[1])]?.name : null;
+  const usable = typeof name === "string" && name.trim() && name.length <= LIMITS.maxServiceNameLength && !UNSAFE_TEXT.test(name);
+  return `${usable ? name.trim() : `Service ${Number(match[1]) + 1}`}: ${field}`;
+}
+
+// `path` stays machine-readable; only the message is put in the user's words.
+function withReadableMessages(errors, services) {
+  return errors.map((error) => {
+    const label = describeErrorPath(error.path, services);
+    return label && error.message.startsWith(`${error.path} `) ? { ...error, message: `${label}${error.message.slice(error.path.length)}` } : error;
+  });
+}
+
 // Whether a catalog template can be used from a Blueprint, and if not, why.
 function templateBlueprintCompatibility(template) {
   if (!template || typeof template !== "object") return { compatible: false, reason: "it isn't in the Marketplace catalog" };
@@ -379,7 +412,7 @@ function validateBlueprint(input, { catalog = null, allowBuiltinSource = false }
       errors.push({ path: "services", code: error.code || "BLUEPRINT_DEPENDENCY_CYCLE", message: error.message });
     }
   }
-  if (errors.length) return { ok: false, errors, blueprint: null, order: [] };
+  if (errors.length) return { ok: false, errors: withReadableMessages(errors, services), blueprint: null, order: [] };
   return { ok: true, errors: [], blueprint: normalizeBlueprint(document), order };
 }
 

@@ -15,6 +15,9 @@
 //      nearest clipping box at 1280x800 and 900x640
 //   B7 Delete removes only the definition from blueprints.json
 //   B8 no renderer errors
+//   B9 the editor's hints can be followed as they appear on screen: they are
+//      shown as written (not in capitals), typing LATEST saves "latest", and a
+//      refused value is explained with the field's name, not a JSON path
 //
 // Nothing is installed: the wizard is never confirmed.
 // Usage: node scripts/blueprints-ui-qa.js
@@ -110,6 +113,30 @@ async function run() {
     const afterDuplicate = readStore("blueprints.json", "blueprints");
     const copy = afterDuplicate.find((entry) => entry.id !== saved?.id);
     check("B4", afterDuplicate.length === before + 1 && copy && copy.services.length === 2 && !copy.id.startsWith("builtin-"), `duplicate stored as "${copy?.name}" (${copy?.id}) with ${copy?.services.length} services`);
+
+    // ------------------------------------------------------------ B9
+    await page.locator("[data-blueprints-new]").click();
+    await editor.waitFor({ state: "visible", timeout: 10000 });
+    await editor.locator("input").first().fill("QA minecraft");
+    await editor.locator('select[aria-label="Marketplace template to add"]').selectOption("minecraft-paper");
+    await editor.locator('[data-blueprint-action="add-service"]').click();
+    const versionField = editor.locator('label.blueprint-field:has-text("Minecraft version")');
+    const versionInput = versionField.locator("input");
+    await versionInput.waitFor({ state: "visible", timeout: 5000 });
+    const hints = await page.evaluate(() => [...document.querySelectorAll('[data-testid="blueprints-editor"] .blueprint-field small')].map((hint) => ({ text: hint.textContent, shown: hint.innerText, weight: Number(getComputedStyle(hint).fontWeight) })));
+    const shownAsWritten = hints.length >= 4 && hints.every((hint) => hint.shown === hint.text);
+    await versionInput.fill("newest");
+    await editor.locator('[data-blueprint-action="save"]').click();
+    const banner = editor.locator(".ahx-banner[data-tone='danger']");
+    await banner.waitFor({ state: "visible", timeout: 5000 });
+    const refusal = await banner.innerText();
+    await versionInput.fill("LATEST");
+    await editor.locator('[data-blueprint-action="save"]').click();
+    const closed = await waitFor(page, () => !document.querySelector('[data-testid="blueprints-editor"]'), null, "editor closes", 60).then(() => true, () => false);
+    const followed = readStore("blueprints.json", "blueprints").find((entry) => entry.name === "QA minecraft");
+    if (!closed) await page.keyboard.press("Escape");
+    check("B9", shownAsWritten && /Minecraft version must be "latest"/.test(refusal) && !/services\[|minecraftVersion/.test(refusal) && closed && followed?.services[0]?.minecraftVersion === "latest",
+      `hints shown as written: ${shownAsWritten}; refused value says "${refusal.trim()}"; LATEST saved as "${followed?.services[0]?.minecraftVersion}"`);
 
     // ------------------------------------------------------------ B5
     await card.locator('[data-blueprint-action="deploy"]').click();

@@ -1557,6 +1557,31 @@ Use this section to accumulate verified project knowledge over time. Add entries
     string must assert what the user should read, not whatever the code
     printed.
 
+### 2026-12-02 — Build 219 RC2 acceptance: a hint that was refused when followed
+
+- **Problem:** In the Blueprint editor, the Minecraft version hint read
+  `"LATEST" OR A VERSION SUCH AS 1.21.4.` Typing LATEST was refused with
+  `services[0].minecraftVersion must be "latest" or a version such as 1.21.4.`
+  An empty name said `name is required.`
+- **Cause:**
+  - The hint sat inside `.settings-field`, whose label style (capitals) it
+    inherited, so the screen didn't show the text that was written.
+  - The model accepts only lowercase `latest`. The editor normalised memory's
+    case but not the version's.
+  - The model's messages were written for a file's author (JSON paths) and
+    shown unchanged to someone filling in a form. The smokes asserted error
+    codes, and the UI test saved only valid input.
+- **Resolution:**
+  - Blueprint hints show as written.
+  - The editor lower-cases the version.
+  - Messages for fields the editor has use its labels and the server's name.
+    The machine-readable `path` is unchanged, and fields only a file can
+    carry keep their path in the message.
+  - `blueprint-smoke` M13 and `blueprints-ui-qa` B9 fail on the RC2 code.
+- **Lesson:** Follow every hint literally, as it is displayed, and submit at
+  least one invalid value per form. Then read the refusal as a user would.
+  Compare `innerText` with `textContent` when the case of the text matters.
+
 ## Future Improvements
 
 Keep optional ideas separate from active work. An item in this list is not authorization to implement it.
