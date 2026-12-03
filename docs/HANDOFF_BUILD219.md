@@ -13,7 +13,7 @@ Plan: `PLANS.md` (Build 219 section). Protocol: `AGENTS.md` (ADP).
 | 219-C stage 0 (rename-redirect test) | **Prepared, not run** (`a75feb23`). Waiting for the owner's approval to create, then later delete, the disposable repository. |
 | 219-C stage 2 (production rename) | **Not in Build 219**, as planned. |
 | 219-D Infrastructure readiness | **Complete, read-only** (`4d4289fb`). No machine changed. |
-| 219-E Stabilization and RC preparation | **Local work complete.** Version 219, release notes, known limitations and docs (`7147981a`); gate passed (below). Signed RC1 built (run 46831189524, `5f10940e`), installed and accepted on the owner's PC: **RC1 blocked** by three Build 219 wording defects (below), fixed. Signed RC2 built (run 46956543926, `3de72fe4`); waiting for permission to install it. |
+| 219-E Stabilization and RC preparation | **Local work complete.** Version 219, release notes, known limitations and docs (`7147981a`); gate passed (below). Signed RC1 built (run 46831189524, `5f10940e`), installed and accepted on the owner's PC: **RC1 blocked** by three Build 219 wording defects (below), fixed. Signed RC2 built (run 46956543926, `3de72fe4`) and installed: **RC2 blocked** by one Blueprint editor defect (below), fixed in `bfa655bf` and validated. Waiting for approval to push and build RC3. |
 
 ## Repository
 
@@ -286,6 +286,68 @@ static validation, RC validation (452/452 on Linux), Windows (signed), Linux.
   - No CR byte in any text file.
   - `agent-release.json` reports `2.0-build219` from `3de72fe4`, clean tree.
 - Downloaded to `%LOCALAPPDATA%\AnxHost-RC\build219-rc2-run46956543926`.
+
+## RC2 acceptance on the owner's PC (2026-12-02, after "confirmed")
+
+**RC2 blocked**: one new-in-219 defect in the Blueprint editor, fixed in
+`bfa655bf`. Everything else passed.
+
+**Install.** Backup first: all 15,662 app-data files (0 failed) and a hash
+manifest of 703 config files, in
+`%LOCALAPPDATA%\AnxHost-RC-backups\before-build219-rc2-20261202-193226`. Setup
+found Build 219 (RC1) and offered Repair, the in-place route for the same
+build. The owner approved both Windows administrator prompts. It ended
+"Build 219 · Helper running". Before the app was opened, all 703 config files
+were byte-identical. Task: running, no time limit, 3 restarts. The Agent
+reports `2.0-build219` with the same device and installation ids and the same
+token fingerprint. RC2 was therefore tested over RC1; the 218 to 219 upgrade
+was tested with RC1.
+
+**RC1's three defects, rechecked in their real states.** All fixed:
+
+- Blueprint review for the offline VPS: "1 GB (memory not reported)", "About
+  2 GB (free space not reported)", step blocked. For Anxlab: "1 GB of 15.4 GB
+  (8.8 GB free now)", "About 2 GB of 185 GB free".
+- The AnxHost Relay card starts with "Experimental." and names Computers ›
+  AnxNet › Relay, gateway and technical details, which exists. Playit stayed
+  the active provider.
+- The Providers intro no longer says only Playit.gg is supported.
+
+**Also passed.**
+
+- About shows Build 219 and `3de72fe`. Updates offers no downgrade.
+- Blueprints: the library, the wizard up to Approve (Deploy disabled until
+  acknowledged, then cancelled), the EULA gate (not accepted), Deployments,
+  and Save servers (cancelled). Duplicate and Delete were checked on disk.
+  Nothing was deployed.
+- Home, My Servers and a server page, Add Server, Computers, Agent Control,
+  Docker, Sharing, Files, SSH, Backups, Activity, Security, Settings, search
+  and the assistant panel load with data.
+- Close to tray and reopen keeps the same process and page state.
+- Logs: only the offline VPS, and one dropped keep-alive connection that Build
+  218 logged too. The Agent logged no errors.
+- After the session: no config file missing, 10 changed (runtime state) and
+  one added (`blueprints.json`, an empty library).
+
+**The defect.** The Minecraft version hint read `"LATEST" OR A VERSION SUCH AS
+1.21.4.` Typing LATEST was refused with `services[0].minecraftVersion must be
+"latest" or a version such as 1.21.4.` An empty name said `name is required.`
+Cause, fix and lesson are in `AGENTS.md`. `blueprint-smoke` M13 and
+`blueprints-ui-qa` B9 fail on the RC2 code.
+
+**Seen, not caused by Build 219, not changed.** Docker's Stopped, Images and
+Volumes tiles always show "—" for a computer read through its Agent:
+`normalizeSummary` in `src/services/agentClient.js` has kept only Running and
+Total since it was written (`00e0f3fd`).
+
+### Validation for RC3 (2026-12-02, on `bfa655bf`)
+
+- `blueprint-smoke` 34/34, `blueprints-ui-qa` 11/11.
+- `npm run rc:validate`: 452/452. The real Local Agent logged 0 new refusals
+  during it.
+- `npm run qa:release`: 160/160. The real Local Agent logged 9 refusals, all
+  during the real-app UI suites (the known residual).
+- `node --check` on every changed script and `git diff --check` are clean.
 
 ## Deferred, honestly
 
