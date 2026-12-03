@@ -6,7 +6,7 @@
 //   B1 the sidebar entry opens the page; the four examples are listed
 //   B2 New Blueprint: the editor saves a Blueprint to blueprints.json with
 //      the chosen template and no secret values
-//   B3 Rename changes the stored name
+//   B3 Rename changes the stored name; its title sits above its explanation
 //   B4 Duplicate of an example makes a user Blueprint
 //   B5 Deploy wizard: Computer -> Review shows the computer, steps and
 //      findings; Deploy stays disabled until the plan is acknowledged; closing
@@ -18,6 +18,10 @@
 //   B9 the editor's hints can be followed as they appear on screen: they are
 //      shown as written (not in capitals), typing LATEST saves "latest", and a
 //      refused value is explained with the field's name, not a JSON path
+//   B10 the editor never changes or drops what was typed: a backup value of 0
+//      is refused (it was saved as 24 hours and 7 backups), "Install after"
+//      follows a renamed server, a port clash names the servers, and selecting
+//      text past the dialog's edge doesn't close it
 //
 // Nothing is installed: the wizard is never confirmed.
 // Usage: node scripts/blueprints-ui-qa.js
@@ -100,11 +104,12 @@ async function run() {
     await card.locator('[data-blueprint-action="rename"]').click();
     const promptInput = page.locator(".app-modal-backdrop").filter({ hasText: "Rename Blueprint" }).locator("input").first();
     await promptInput.waitFor({ state: "visible", timeout: 5000 });
+    const promptDirection = await promptInput.evaluate((node) => getComputedStyle(node.closest(".app-modal").querySelector(".app-modal__header")).flexDirection);
     await promptInput.fill("QA game night renamed");
     await page.getByRole("button", { name: "Rename", exact: true }).last().click();
     await waitFor(page, () => [...document.querySelectorAll('[data-testid="blueprints-card"] .blueprint-card__title')].some((title) => title.textContent === "QA game night renamed"), null, "renamed card");
     const renamed = readStore("blueprints.json", "blueprints").find((entry) => entry.id === saved?.id);
-    check("B3", renamed?.name === "QA game night renamed", `stored name is now "${renamed?.name}"`);
+    check("B3", renamed?.name === "QA game night renamed" && promptDirection === "column", `stored name is now "${renamed?.name}"; prompt header: ${promptDirection}`);
 
     // ------------------------------------------------------------ B4
     const before = readStore("blueprints.json", "blueprints").length;
@@ -137,6 +142,62 @@ async function run() {
     if (!closed) await page.keyboard.press("Escape");
     check("B9", shownAsWritten && /Minecraft version must be "latest"/.test(refusal) && !/services\[|minecraftVersion/.test(refusal) && closed && followed?.services[0]?.minecraftVersion === "latest",
       `hints shown as written: ${shownAsWritten}; refused value says "${refusal.trim()}"; LATEST saved as "${followed?.services[0]?.minecraftVersion}"`);
+
+    // ------------------------------------------------------------ B10
+    await page.locator("[data-blueprints-new]").click();
+    await editor.waitFor({ state: "visible", timeout: 10000 });
+    const nameInput = editor.locator("input").first();
+    await nameInput.fill("QA two servers");
+    for (let count = 0; count < 2; count += 1) {
+      await editor.locator('select[aria-label="Marketplace template to add"]').selectOption("minecraft-paper");
+      await editor.locator('[data-blueprint-action="add-service"]').click();
+    }
+    const services = editor.locator('[data-testid="blueprints-editor-service"]');
+    const serviceField = (index, label) => services.nth(index).locator(`label.blueprint-field:has-text("${label}") input`);
+    await serviceField(0, "Server name").fill("Survival");
+    await serviceField(1, "Server name").fill("Lobby");
+    const installAfter = [await services.nth(0).locator(".blueprint-editor__deps label").innerText(), await services.nth(1).locator(".blueprint-editor__deps label").innerText()].map((value) => value.trim());
+    const saveButton = editor.locator('[data-blueprint-action="save"]');
+    const refusalAfterSave = async () => {
+      await page.evaluate(() => document.querySelector('[data-testid="blueprints-editor"] .blueprint-dialog__errors')?.replaceChildren());
+      await saveButton.click();
+      return Promise.race([
+        banner.waitFor({ state: "visible", timeout: 8000 }).then(() => banner.innerText()),
+        editor.waitFor({ state: "detached", timeout: 8000 }).then(() => "(saved)"),
+      ]).catch(() => "(no answer)");
+    };
+    const clashRefusal = (await refusalAfterSave()).trim();
+    await serviceField(1, "Ports").fill("25570");
+    // Press inside the name, let go outside the dialog: the browser reports
+    // that as a click on the background.
+    await nameInput.scrollIntoViewIfNeeded();
+    const nameBox = await nameInput.boundingBox();
+    const dialogBox = await editor.boundingBox();
+    await page.mouse.move(nameBox.x + 90, nameBox.y + nameBox.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(Math.max(4, dialogBox.x - 40), nameBox.y + nameBox.height / 2, { steps: 5 });
+    await page.mouse.up();
+    const survivedDrag = await editor.isVisible() && await nameInput.inputValue() === "QA two servers";
+    let zeroRefusal = "(editor closed)";
+    let backgroundCloses = null;
+    if (survivedDrag) {
+      await services.nth(0).locator(".blueprint-editor__backup input[type=checkbox]").check();
+      await serviceField(0, "Every (hours)").fill("0");
+      await serviceField(0, "Keep the last").fill("0");
+      zeroRefusal = (await refusalAfterSave()).trim();
+      // A real click on the background still closes the dialog.
+      if (await editor.isVisible().catch(() => false)) {
+        await page.mouse.click(Math.max(4, dialogBox.x - 40), nameBox.y + nameBox.height / 2);
+        backgroundCloses = await editor.waitFor({ state: "detached", timeout: 3000 }).then(() => true, () => false);
+        if (!backgroundCloses) await page.keyboard.press("Escape");
+      }
+    }
+    const savedTwo = readStore("blueprints.json", "blueprints").some((entry) => entry.name === "QA two servers");
+    check("B10", installAfter[0] === "Lobby" && installAfter[1] === "Survival"
+      && clashRefusal === "Survival and Lobby both use port 25565. Give one of them another port."
+      && survivedDrag && /Survival: Scheduled backups "Every \(hours\)" must/.test(zeroRefusal) && /"Keep the last" must/.test(zeroRefusal)
+      && backgroundCloses === true && !savedTwo,
+    `install after: ${installAfter.join(" / ")}; clash says "${clashRefusal}"; open after selecting past the edge: ${survivedDrag}; backups of 0 say "${zeroRefusal.replace(/\s+/g, " ")}"; background click closes: ${backgroundCloses}; saved: ${savedTwo}`);
 
     // ------------------------------------------------------------ B5
     await card.locator('[data-blueprint-action="deploy"]').click();

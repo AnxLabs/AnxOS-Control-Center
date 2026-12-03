@@ -186,6 +186,19 @@ async function modelChecks() {
     const raw = model.validateBlueprint({ ...minecraft(), services: [{ ...minecraft().services[0], minecraftVersion: "newest" }] }, { catalog });
     assert.strictEqual(raw.errors[0].path, "services[0].minecraftVersion");
   });
+  await check("M14", "port clashes and loops name the servers, not their internal keys", () => {
+    const messagesOf = (services) => model.validateBlueprint({ ...base(), services }, { catalog }).errors.map((error) => error.message);
+    const paper = (key, name, extra = {}) => ({ key, name, templateId: "minecraft-paper", ports: [25565], ...extra });
+    assert.deepStrictEqual(messagesOf([paper("minecraft-paper", "Survival"), paper("minecraft-paper-2", "Lobby")]),
+      ["Survival and Lobby both use port 25565. Give one of them another port."]);
+    // Two servers with one name are told apart by their place in the list.
+    assert.deepStrictEqual(messagesOf([paper("minecraft-paper", "Paper"), paper("minecraft-paper-2", "Paper")]),
+      ["Paper (service 1) and Paper (service 2) both use port 25565. Give one of them another port."]);
+    assert.deepStrictEqual(messagesOf([paper("minecraft-paper", "Survival", { dependsOn: ["minecraft-paper-2"] }), paper("minecraft-paper-2", "Lobby", { ports: [25570], dependsOn: ["minecraft-paper"] })]),
+      ["Services wait for each other in a loop: Survival → Lobby → Survival. Clear one \"Install after\" box."]);
+    // An unsafe name is never repeated in a message.
+    assert.ok(messagesOf([paper("a", `x${String.fromCharCode(0x202e)}y`), paper("b", "Lobby")]).includes("Service 1 and Lobby both use port 25565. Give one of them another port."));
+  });
   await check("M12", "a server becomes a service without paths, environment or secrets", () => {
     const serviceEntry = model.serviceFromInstance({ id: "mc", displayName: "Friends", templateId: "minecraft-paper", ports: [25570], memory: "6G", version: "1.21.4", workingDirectory: "C:/secret", environment: { RCON_PASSWORD: "x" } }, catalog);
     assert.deepStrictEqual(serviceEntry, { key: "minecraft-paper", name: "Friends", templateId: "minecraft-paper", autoStart: false, ports: [25570], memory: "6G", minecraftVersion: "1.21.4" });

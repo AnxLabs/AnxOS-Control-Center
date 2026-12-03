@@ -1599,6 +1599,34 @@ Use this section to accumulate verified project knowledge over time. Add entries
   reports failure. Otherwise an honest "—" becomes a wrong 0. Fake the
   outermost program, not the layer whose translation is under test.
 
+### 2026-12-02 — Build 219 RC3 acceptance: an editor that changed and dropped input
+
+- **Problem:** In the Blueprint editor:
+  - Backup values of 0 were saved as 24 hours and 7 backups, with no message.
+  - Selecting text and letting go past the dialog's edge closed it and
+    discarded everything typed. Every dialog in the app did this.
+  - "Install after" kept a renamed server's old name.
+  - A port clash or loop named internal keys ("minecraft-paper-2").
+- **Cause:**
+  - `Number(value) || default` treats a typed 0 as "nothing typed", so the
+    model's range check never saw it.
+  - When a press and its release land on different elements, the browser
+    sends the click to their common ancestor. That is the overlay, which
+    every dialog reads as "clicked the background".
+  - Labels were drawn once. RC2's readable-message fix covered messages that
+    start with a JSON path, not the two that name services.
+- **Resolution:**
+  - The editor sends the numbers as typed, and 0 or an empty field is refused.
+  - `activateModal` ignores a click whose press started inside the dialog.
+  - Names follow the rename, and the messages use them.
+  - `blueprints-ui-qa` B10 and `blueprint-smoke` M14 fail on the RC3 code.
+- **Lesson:**
+  - Never use `||` to default a number the user typed. Test 0 and empty in
+    every number field, and compare what is stored with what was on screen.
+  - Test closing a dialog with a drag that starts inside it, not only with a
+    click outside.
+  - After fixing one unclear message, trigger every refusal the form can give.
+
 ## Future Improvements
 
 Keep optional ideas separate from active work. An item in this list is not authorization to implement it.

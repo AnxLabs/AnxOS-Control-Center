@@ -678,6 +678,17 @@ function activateModal(overlay, { initialFocus = null, focusOptions = null } = {
     }
   };
   overlay.addEventListener("keydown", trapFocus);
+  // Selecting text and letting go past the dialog's edge makes the browser
+  // report a click on the overlay, which every dialog takes as "close". Only a
+  // press that also started on the overlay may close it.
+  let pressStartedInside = false;
+  const notePress = (event) => { pressStartedInside = event.target !== overlay; };
+  const ignoreDragOut = (event) => {
+    if (event.target === overlay && pressStartedInside) event.stopImmediatePropagation();
+    pressStartedInside = false;
+  };
+  overlay.addEventListener("pointerdown", notePress, true);
+  overlay.addEventListener("click", ignoreDragOut, true);
   requestAnimationFrame(() => {
     const target = initialFocus?.() || initialFocus || getModalFocusables(overlay)[0] || overlay.querySelector('[role="dialog"]');
     target?.focus?.(focusOptions || undefined);
@@ -691,6 +702,8 @@ function activateModal(overlay, { initialFocus = null, focusOptions = null } = {
     if (overlay.dataset.modalActive !== "true") return;
     delete overlay.dataset.modalActive;
     overlay.removeEventListener("keydown", trapFocus);
+    overlay.removeEventListener("pointerdown", notePress, true);
+    overlay.removeEventListener("click", ignoreDragOut, true);
     openModalCount = Math.max(0, openModalCount - 1);
     if (!openModalCount) {
       document.body.classList.remove("has-open-modal");
@@ -39222,7 +39235,7 @@ function createSecurityTextPrompt({ title, message, label = "Value", initialValu
     closeButton.setAttribute("aria-label", "Close");
     closeButton.textContent = "×";
     const header = document.createElement("div");
-    header.className = "app-modal__header";
+    header.className = "app-modal__header app-modal__header--stacked";
     header.append(
       createTextElement("p", "Security", "eyebrow"),
       createTextElement("h2", title || "Enter value"),

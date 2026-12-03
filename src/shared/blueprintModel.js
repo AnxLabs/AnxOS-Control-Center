@@ -147,16 +147,32 @@ const SERVICE_LABELS = Object.freeze({
   "backup.keepLast": "Scheduled backups \"Keep the last\"",
 });
 
+// The name is the author's text: use it only when it is a valid one.
+function usableServiceName(service) {
+  const name = service?.name;
+  return typeof name === "string" && name.trim() && name.length <= LIMITS.maxServiceNameLength && !UNSAFE_TEXT.test(name) ? name.trim() : null;
+}
+
+// A service as the person sees it. Keys are never shown in the editor, so
+// messages about two services use their names, with the place in the list
+// when two share one name.
+function describeService(key, services) {
+  const list = services.filter(isPlainObject);
+  const index = list.findIndex((service) => service.key === key);
+  if (index < 0) return String(key);
+  const name = usableServiceName(list[index]);
+  if (!name) return `Service ${index + 1}`;
+  return list.filter((service) => usableServiceName(service) === name).length > 1 ? `${name} (service ${index + 1})` : name;
+}
+
 function describeErrorPath(path, services) {
   if (Object.hasOwn(TOP_LEVEL_LABELS, path)) return TOP_LEVEL_LABELS[path];
   const match = /^services\[(\d+)\]\.(.+)$/.exec(path);
   if (!match) return null;
   const field = /^ports\[\d+\]$/.test(match[2]) ? "Port" : Object.hasOwn(SERVICE_LABELS, match[2]) ? SERVICE_LABELS[match[2]] : null;
   if (!field) return null;
-  // The name is the author's text: use it only when it is a valid one.
-  const name = Array.isArray(services) ? services[Number(match[1])]?.name : null;
-  const usable = typeof name === "string" && name.trim() && name.length <= LIMITS.maxServiceNameLength && !UNSAFE_TEXT.test(name);
-  return `${usable ? name.trim() : `Service ${Number(match[1]) + 1}`}: ${field}`;
+  const name = Array.isArray(services) ? usableServiceName(services[Number(match[1])]) : null;
+  return `${name || `Service ${Number(match[1]) + 1}`}: ${field}`;
 }
 
 // `path` stays machine-readable; only the message is put in the user's words.
@@ -397,7 +413,7 @@ function validateBlueprint(input, { catalog = null, allowBuiltinSource = false }
       for (const port of ports) {
         if (!Number.isInteger(port)) continue;
         if (portOwners.has(port) && portOwners.get(port) !== service.key) {
-          errors.push({ path: "services", code: "BLUEPRINT_PORT_CLASH", message: `${portOwners.get(port)} and ${service.key} both use port ${port}. Give one of them another port.`, port });
+          errors.push({ path: "services", code: "BLUEPRINT_PORT_CLASH", message: `${describeService(portOwners.get(port), services)} and ${describeService(service.key, services)} both use port ${port}. Give one of them another port.`, port });
         } else {
           portOwners.set(port, service.key);
         }
@@ -409,7 +425,12 @@ function validateBlueprint(input, { catalog = null, allowBuiltinSource = false }
     try {
       order = orderServices(services);
     } catch (error) {
-      errors.push({ path: "services", code: error.code || "BLUEPRINT_DEPENDENCY_CYCLE", message: error.message });
+      const cycle = Array.isArray(error.details?.cycle) ? error.details.cycle : null;
+      errors.push({
+        path: "services",
+        code: error.code || "BLUEPRINT_DEPENDENCY_CYCLE",
+        message: cycle ? `Services wait for each other in a loop: ${cycle.map((key) => describeService(key, services)).join(" → ")}. Clear one "Install after" box.` : error.message,
+      });
     }
   }
   if (errors.length) return { ok: false, errors: withReadableMessages(errors, services), blueprint: null, order: [] };

@@ -600,7 +600,13 @@
       box.dataset.serviceKey = service.key;
       box.append(el("legend", "", `${index + 1}. ${template?.displayName || service.templateId}`));
       const serviceName = input(service.name, { maxLength: 60 });
-      serviceName.addEventListener("input", () => { service.name = serviceName.value; });
+      serviceName.addEventListener("input", () => {
+        service.name = serviceName.value;
+        // The other services' "Install after" boxes show this name.
+        servicesBox.querySelectorAll("[data-names-service]").forEach((label) => {
+          if (label.dataset.namesService === service.key) label.textContent = service.name || service.key;
+        });
+      });
       box.append(field("Server name", serviceName, "Used to name the server on the computer."));
       const ports = input((service.ports || []).join(", "), { placeholder: (template?.defaultPorts || []).join(", ") });
       ports.addEventListener("input", () => {
@@ -617,7 +623,7 @@
       });
       box.append(field("Memory", memory, "Such as 512M or 4G. Used for the estimate on the Review step."));
       if (template?.minecraft) {
-        const version = input(service.minecraftVersion || "latest", { maxLength: 12 });
+        const version = input(service.minecraftVersion || "latest", { maxLength: 12, placeholder: "latest" });
         version.addEventListener("input", () => { service.minecraftVersion = version.value.trim().toLowerCase() || "latest"; });
         box.append(field("Minecraft version", version, "\"latest\" or a version such as 1.21.4."));
       }
@@ -637,7 +643,9 @@
             if (set.size) service.dependsOn = [...set];
             else delete service.dependsOn;
           });
-          label.append(box2, el("span", "", other.name || other.key));
+          const otherName = el("span", "", other.name || other.key);
+          otherName.dataset.namesService = other.key;
+          label.append(box2, otherName);
           deps.append(label);
         });
         box.append(deps);
@@ -666,7 +674,9 @@
             delete service.backup;
             return;
           }
-          service.backup = { enabled: true, type: service.backup?.type || (template.minecraft ? "world" : "full"), intervalHours: Number(hours.value) || 24, keepLast: Number(keep.value) || 7 };
+          // What the fields show is what is checked and saved: 0 or an empty
+          // field is refused on Save, never replaced by a default.
+          service.backup = { enabled: true, type: service.backup?.type || (template.minecraft ? "world" : "full"), intervalHours: Number(hours.value), keepLast: Number(keep.value) };
         };
         toggleBox.addEventListener("change", sync);
         hours.addEventListener("input", sync);
