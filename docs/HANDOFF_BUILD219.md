@@ -13,7 +13,7 @@ Plan: `PLANS.md` (Build 219 section). Protocol: `AGENTS.md` (ADP).
 | 219-C stage 0 (rename-redirect test) | **Prepared, not run** (`a75feb23`). Waiting for the owner's approval to create, then later delete, the disposable repository. |
 | 219-C stage 2 (production rename) | **Not in Build 219**, as planned. |
 | 219-D Infrastructure readiness | **Complete, read-only** (`4d4289fb`). No machine changed. |
-| 219-E Stabilization and RC preparation | **Local work complete.** Version 219, release notes, known limitations and docs (`7147981a`); gate passed (below). Signed RC1 built (run 46831189524, `5f10940e`), installed and accepted on the owner's PC: **RC1 blocked** by three Build 219 wording defects (below), fixed. Signed RC2 built (run 46956543926, `3de72fe4`) and installed: **RC2 blocked** by one Blueprint editor defect (below), fixed in `bfa655bf`; the Docker totals fix `ab2cf7bf` was added at the owner's request. Signed RC3 built (run 47035289542, `ab2cf7bf`) and installed: **RC3 blocked** by Blueprint editor defects (below), fixed in `7db5ceab` and validated. Waiting for approval to push and build RC4. |
+| 219-E Stabilization and RC preparation | **Local work complete.** Version 219, release notes, known limitations and docs (`7147981a`); gate passed (below). Signed RC1 built (run 46831189524, `5f10940e`), installed and accepted on the owner's PC: **RC1 blocked** by three Build 219 wording defects (below), fixed. Signed RC2 built (run 46956543926, `3de72fe4`) and installed: **RC2 blocked** by one Blueprint editor defect (below), fixed in `bfa655bf`; the Docker totals fix `ab2cf7bf` was added at the owner's request. Signed RC3 built (run 47035289542, `ab2cf7bf`) and installed: **RC3 blocked** by Blueprint editor defects (below), fixed in `7db5ceab` and validated. Signed RC4 built (run 47047711112, `982617f4`) and verified (below). Not installed: waiting for the owner's "confirmed". |
 
 ## Repository
 
@@ -459,6 +459,35 @@ text prompt (Rename Blueprint and others) was fixed too (B3).
 - `npm run rc:validate`: 453/453, 0 new refusals at the real Local Agent.
 - `npm run qa:release`: 161/161, 9 refusals (the same residual).
 - `node --check` on every changed script and `git diff --check` are clean.
+
+## RC4 (signed): run 47047711112, commit `982617f4`
+
+The owner approved the push and RC4 on 2026-12-02. `dev` was fast-forwarded
+`ab2cf7bf..982617f4` (3 commits: the RC3 record, the Blueprint editor and
+dialog fixes, the RC3 acceptance record) and built by `windows-release.yml`
+(workflow_dispatch; publish skipped, nothing released). All jobs green: static
+validation, RC validation (453/453 on Linux), Windows (signed), Linux.
+
+| Artifact | SHA-256 |
+| --- | --- |
+| `AnxOS-Control-Center-Setup-2.0-build219.exe` (441,653,048 bytes) | `b26ea74600cc9aa580d445548c37188c171373c391abf5866cdd6e854b4f4307` |
+| `AnxOS-Control-Center-2.0-build219-portable.exe` (439,909,168 bytes) | `d77eabb82f6136065c1d1dfe2e655857bbe7a8259545465926dceb05603fc81a` |
+| `AnxOS-Control-Center-2.0-build219.deb` | `8960f6e494947f97ef7e0101951ac2096c4871ae40f223a986a4a374f2f0f12f` |
+| `AnxOS-Control-Center-2.0-build219.AppImage` | `b91b81f28fbdcd037de604e39992d7f57a27cd7437f593a25989526b57584fd0` |
+| `AnxOS-Agent-2.0-build219.deb` | `bfeab46940d9a457d337a1e1ddb40a2c3fdde4a926e04a571e587ba71323b718` |
+| `latest.yml` | `25843752d8016ee83c5dab675b5534a5dd7094d7f4b3c19ba8e61c1f2f0f634a` |
+
+- Setup and portable: Authenticode Valid, timestamped, `CN=Anjo ROSIMO,
+  O=Anjo ROSIMO`, issuer Microsoft ID Verified CS EOC CA 04 (as RC1 to RC3).
+- Setup is 672 bytes larger than RC3's. `latest.yml` matches Setup's SHA-512
+  and size; `latest-linux.yml` matches the AppImage and `.deb`. The Agent's
+  `.sha256` file matches the package.
+- Agent package against published Build 218 (WSL Ubuntu 24.04): the same result
+  as RC3. Maintainer scripts, unit, sudoers rule, `agent.env.example`, launcher
+  and Node runtime are byte-identical; `update-helper` changed; the same 5 new
+  files; nothing removed; no CR byte in any text file. `agent-release.json`
+  reports `2.0-build219` from `982617f4`, clean tree.
+- Downloaded to `%LOCALAPPDATA%AnxHost-RCuild219-rc4-run47047711112`.
 
 ## Deferred, honestly
 
