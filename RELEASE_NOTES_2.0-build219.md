@@ -2,6 +2,8 @@
 
 Build 219 makes your infrastructure reusable. A Blueprint describes a whole setup (which servers, on which ports, in which order, with backups) so you can deploy it again on any of your computers in a few clicks. Your servers, computers, settings, backups, SSH profiles and paired phones carry over when you update.
 
+**Before you update from Build 218 or older:** if this PC runs servers, stop them in My Servers first. The older version can't save them when Setup closes it. Updates from Build 219 on do this for you.
+
 ## Added
 
 - **Blueprints.** A new Blueprints page under Run. Start from an example (Minecraft community server, Valheim with nightly backups, a monitoring stack, a website with uptime monitoring), build your own, or save servers you already have as a Blueprint. Blueprints can be edited, duplicated, renamed, exported and imported.
@@ -17,11 +19,15 @@ Build 219 makes your infrastructure reusable. A Blueprint describes a whole setu
 ## Fixed
 
 - **The Sharing page could show Playit's address for AnxHost Relay** (Build 218 and earlier).
+- **Stopping the AnxHost Helper on Windows ended its servers without saving.** Stop and Restart in Agent Control, and AnxHost Setup, now ask the Helper to stop its servers properly first. Setup tells you when an older Helper can't.
+- **Restore AnxHost Helper wasn't offered** when Setup had left the Helper stopped. It is offered after you sign in, and only asks for administrator approval if Windows needs it.
+- **Agent Control mixed up computers.** The Local AnxHost Agent card acts on this PC, whichever computer is selected, and switching computers no longer shows the previous one's details. A value nobody measured reads "Unavailable", not 0.
 - **The sidebar could overflow a short window** now that it has one more entry.
 - **Docker's Stopped, Images and Volumes totals** always showed "—" for computers connected through their Agent. They show the real numbers, and "—" only when a total couldn't be read.
 - **View Install Plan couldn't show free disk space** for the AnxHost app's own entry ("Windows Desktop") when no Local Agent was running. It reads this PC's disk now.
 - **The Stream and Lines menus on a server's Console tab** dimmed and were disabled for a moment every two seconds, each time the log refreshed. They stay usable now.
 - **Selecting text in a window and letting go outside it** closed the window and lost what you had typed. Only a click on the background closes it now.
+- **Smaller fixes.** Cancelling New Folder or New File no longer shows a warning. Dialog text stays clear of the close button. Pages open at the top. Home counts every Playit tunnel. An install plan says "size unknown" instead of "0 B".
 
 ## Security
 

@@ -49,6 +49,9 @@ These limitations are acceptable for Private Alpha if they are clearly communica
   releases under the new name first and the current name otherwise; browser
   links and publishing keep the current name until the owner renames it.
   Agents up to Build 218 rely on GitHub’s redirect after the rename.
+- **Updating from Build 218 or older on Windows ends the servers on that PC
+  without saving.** The older Helper can't be asked to stop them. Setup warns
+  about it; stop the servers in My Servers first. Updates from Build 219 on ask.
 
 ## Build 218
 

@@ -13,7 +13,7 @@ Plan: `PLANS.md` (Build 219 section). Protocol: `AGENTS.md` (ADP).
 | 219-C stage 0 (rename-redirect test) | **Prepared, not run** (`a75feb23`). Waiting for the owner's approval to create, then later delete, the disposable repository. |
 | 219-C stage 2 (production rename) | **Not in Build 219**, as planned. |
 | 219-D Infrastructure readiness | **Complete, read-only** (`4d4289fb`). No machine changed. |
-| 219-E Stabilization and RC preparation | **Local work complete.** Version 219, release notes, known limitations and docs (`7147981a`); gate passed (below). Signed RC1 built (run 46831189524, `5f10940e`), installed and accepted on the owner's PC: **RC1 blocked** by three Build 219 wording defects (below), fixed. Signed RC2 built (run 46956543926, `3de72fe4`) and installed: **RC2 blocked** by one Blueprint editor defect (below), fixed in `bfa655bf`; the Docker totals fix `ab2cf7bf` was added at the owner's request. Signed RC3 built (run 47035289542, `ab2cf7bf`) and installed: **RC3 blocked** by Blueprint editor defects (below), fixed in `7db5ceab` and validated. Signed RC4 built (run 47047711112, `982617f4`), verified and installed: **RC4 blocked** by Blueprint defects (below), fixed in `09760c7d`, `1430e37c` and `273ee4ec`, and validated. Signed RC5 built (run 47264767959, `c9b320fd`) and verified; waiting for "confirmed" to install it. |
+| 219-E Stabilization and RC preparation | **Local work complete.** Version 219, release notes, known limitations and docs (`7147981a`); gate passed (below). Signed RC1 built (run 46831189524, `5f10940e`), installed and accepted on the owner's PC: **RC1 blocked** by three Build 219 wording defects (below), fixed. Signed RC2 built (run 46956543926, `3de72fe4`) and installed: **RC2 blocked** by one Blueprint editor defect (below), fixed in `bfa655bf`; the Docker totals fix `ab2cf7bf` was added at the owner's request. Signed RC3 built (run 47035289542, `ab2cf7bf`) and installed: **RC3 blocked** by Blueprint editor defects (below), fixed in `7db5ceab` and validated. Signed RC4 built (run 47047711112, `982617f4`), verified and installed: **RC4 blocked** by Blueprint defects (below), fixed in `09760c7d`, `1430e37c` and `273ee4ec`, and validated. Signed RC5 built (run 47264767959, `c9b320fd`) verified and installed: **RC5 blocked** by defects older than Build 219 in how the Local Agent is stopped, restored and shown (below), fixed locally and validated. RC6 needs approval to push and build. |
 
 ## Repository
 
@@ -676,6 +676,80 @@ All jobs green: static validation, RC validation (453/453 on Linux), Windows
   files; nothing removed; no CR byte in any text file. `agent-release.json`
   reports `2.0-build219` from `c9b320fd`, clean tree.
 - Downloaded to `%LOCALAPPDATA%\AnxHost-RC\build219-rc5-run47264767959`.
+
+## RC5 acceptance on the owner's PC (2026-12-03 and 04, after "confirmed")
+
+Installed over RC4 with AnxHost Setup, in place. At the end 704 of 704 config files
+were present; 10 runtime-state files had changed (node list, telemetry, audit log and
+similar). The installed program's signature is valid, the Helper task is running with
+no time limit and 3 restarts, and the Agent reports `2.0-build219` with the same device
+ID, Agent ID and credential fingerprint. Nothing was installed, deployed or accepted
+on any computer.
+
+**Passed:** the Blueprint editor and wizard up to Deploy (every RC1 to RC4 finding), Docker
+totals against Anxlab's own (20, 3, 78, 13), Home, My Servers, Add Server, Computers,
+Activity, a server's Overview, Console, Files and Backups, the Console menus, Sharing and
+Relay, Files, Terminal, Backups, Security, Settings, About, Updates, search, the
+assistant, the install plan on "Windows Desktop", and close to tray and reopen (same
+renderer process).
+
+**Blocked by the findings below.** None is new in Build 219; 1 to 4 also exist in
+published Build 218.
+
+1. **The Local AnxHost Agent card acted on the selected computer.** With Anxlab
+   selected, Start on the card for *this PC's* Agent was sent to Anxlab's Agent target
+   and refused. The card's buttons now always act on this PC.
+2. **A Helper that Setup left stopped was never offered back.** "Restore AnxHost
+   Helper" looked only at whether the startup task exists. When the task was kept but
+   not started again (a declined administrator prompt), it deleted Setup's marker and
+   said nothing. It was also checked only when Agent Control was open. Now a stopped
+   Helper counts as needing a restore, the check runs once after sign-in, and the
+   button just starts the task, without an administrator prompt, when that is enough.
+3. **Setup said "servers saved and stopped", and they were not saved.** Windows has no
+   SIGTERM: ending the startup task ends the Agent at once, and its servers with it.
+   The owner's Agent had logged 134 starts and no graceful shutdown. The Agent now
+   takes a stop request through two files in its config folder
+   (`src/shared/agentStopRequest.js`), stops its servers the normal way, and exits.
+   Agent Control's Stop and Restart, the old-Agent repair, the task script and Setup all ask first,
+   and end the task only if nobody answers. Setup reports what happened.
+   An update **from** Build 218, RC5 or older still can't save servers, because the
+   old Agent doesn't know the request. Setup says so before it starts.
+   Setup's "administrator approval was not given" text could never appear either:
+   Windows PowerShell's `Start-Process -Verb RunAs` loses error 1223.
+4. **Agent Control showed the computer selected before**, and could act on it, until
+   the next reply. It now shows "Checking..." at once and has no target.
+5. **Zeros that nobody measured.** With this PC's Agent down, CPU read 0.0%, latency
+   0 ms and uptime 0 s (`Number(null)` is 0). They read "Unavailable" now.
+6. Small ones: cancelling New Folder or New File raised a warning; the install plan
+   showed "0 B" for an unknown size; eight dialogs put their text under the close button; a
+   page opened at the previous page's scroll position; Home said "1 active" with two
+   Playit tunnels online.
+
+**Checks.** `agent-graceful-stop-smoke` G1 to G6 (new; G1 shows that ending the Agent
+loses its server's unsaved data; also run on Linux in WSL, where G6 is skipped),
+`agent-control-foreign-task-stop-smoke` S5, `acceptance-fixes-ui-qa` A10 to A15,
+`sharing-fixes-smoke` visual-sharing-5, `anxhost-setup-layout-ui-qa`, and two Rust unit
+tests for Setup. S5, A10 to A15 and visual-sharing-5 were run against the RC5 code
+and failed there.
+
+**Not verified for real.** The new stop has run against a test Agent with a test
+server, and the script's functions against a temporary config folder. The real task, Setup and
+an administrator prompt have not run together with it. That needs RC6, and an update
+from RC6 to something newer to see "servers saved" for real.
+
+### Validation for RC6 (2026-12-04)
+
+- `npm run rc:validate`: 454/454. `npm run qa:release`: 161/161. The real Local Agent
+  refused 0 requests across both. `git diff --check` is clean.
+- Setup: `anxhost-setup-layout-ui-qa` 40 screens, `anxhost-setup-contract-smoke` 13/13,
+  `cargo test` 15/15.
+- Two earlier `rc:validate` runs stopped. One was a new button attribute ending in
+  `-target`, which the capability inventory reads as a tab; it was renamed. The other
+  was `security-loading-state-smoke`, which runs one function on its own and needed a
+  stand-in for the new sign-in check. No assertion changed.
+- `acceptance-fixes-ui-qa` timed out twice in its setup, at the first page reload: once
+  on this code and once on the RC5 code, each time on the first run of that code while
+  the PC was busy. It has passed every run since. The cause was not found.
 
 ## Deferred, honestly
 

@@ -1726,6 +1726,38 @@ Use this section to accumulate verified project knowledge over time. Add entries
   calling a visual check flaky, sample the element in the running app over several
   refreshes.
 
+### 2026-12-04 — Build 219 RC5 acceptance: "Servers saved and stopped" was never true
+
+- **Problem:** AnxHost Setup told users their servers were "saved and stopped"
+  before an update. On Windows every way AnxHost stopped its Agent (ending the
+  startup task, `taskkill`, `child.kill()`) ended the Agent at once, and its
+  servers with it. The owner's Agent had logged 134 starts and not one graceful
+  shutdown. The same acceptance found that a Helper Setup left stopped was never
+  offered back, and that the Local Agent card acted on the selected computer.
+- **Cause:**
+  - The Agent's graceful shutdown hangs on SIGTERM, which Windows does not have.
+    The 2026-11-14 fix for servers stopped *through* the Agent never covered
+    stopping the Agent itself.
+  - Setup's text described what the step was for, not what it had observed.
+  - `resolveHelperRestore` asked "is the task there?" where the question was "does
+    the Helper run?", and deleted the evidence when the answer was yes.
+  - A card about one fixed computer used the action path for the selected one.
+  - `Start-Process -Verb RunAs` in Windows PowerShell hides a declined prompt
+    (1223), so its message could never appear.
+- **Resolution:** The Agent takes a stop request through its config folder, stops
+  its servers and exits; every stop path asks first and ends the task only when
+  nobody answers. Setup shows the outcome it was given and warns when the installed
+  Agent is too old to ask. `agent-graceful-stop-smoke` G1 reproduces the data loss
+  with a real child process. S5 and A10 to A15 fail on the RC5 code.
+- **Lesson:**
+  - A message may only claim what the code observed. "Saved" needs an answer from the
+    thing that saves.
+  - Count an event in the real logs (here: graceful shutdowns) before believing the
+    code path runs.
+  - Every process that must clean up needs a stop channel that exists on each platform.
+    A new one helps only from the next update on, so say that to users.
+  - Never delete a "needs repair" marker until the thing works, not merely exists.
+
 ## Future Improvements
 
 Keep optional ideas separate from active work. An item in this list is not authorization to implement it.
