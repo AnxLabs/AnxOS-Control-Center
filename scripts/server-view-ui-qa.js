@@ -10,6 +10,9 @@
 //   V2 live state: Start in the header turns Overview to Running without a
 //      manual refresh, and uptime counts up;
 //   V3 console: commands reach the server and its answers stream in;
+//   V10 the console's Stream and Lines menus stay usable while the log
+//      refreshes by itself; a choice made during a refresh is loaded, also
+//      when the view is paused
 //   V4 settings: an invalid value is refused inline and nothing is saved; a
 //      valid change is saved to the Agent and a running server shows
 //      "restart to apply"; leaving with unsaved settings asks first;
@@ -184,6 +187,41 @@ async function main() {
     assert.strictEqual(await page.evaluate(() => [...document.querySelectorAll("[data-instances-logs] li")].some((line) => line.textContent.includes("Done ("))), false, "cleared lines stay hidden");
     console.log("PASS V3 console commands reach the server, answers stream in once, Clear view keeps the server's logs");
 
+    // V10. Both menus were disabled for each background refresh, so they dimmed
+    // every two seconds.
+    const menus = await page.evaluate(async () => {
+      const selects = [...document.querySelectorAll("[data-instances-log-stream], [data-instances-log-limit]")];
+      const seen = { refreshes: 0, disabled: 0 };
+      const observer = new MutationObserver((records) => { seen.disabled += records.filter((record) => record.target.disabled).length; });
+      selects.forEach((select) => observer.observe(select, { attributes: true, attributeFilter: ["disabled"] }));
+      let wasLoading = false;
+      const deadline = performance.now() + 20000;
+      while (performance.now() < deadline && seen.refreshes < 3) {
+        if (instanceLogsRequestInFlight && !wasLoading) seen.refreshes += 1;
+        wasLoading = instanceLogsRequestInFlight;
+        await new Promise((resolve) => setTimeout(resolve, 1));
+      }
+      observer.disconnect();
+      return { ...seen, enabled: selects.length === 2 && selects.every((select) => !select.disabled) };
+    });
+    assert.ok(menus.refreshes >= 3, `the console refreshed by itself (${menus.refreshes})`);
+    assert.deepStrictEqual({ disabled: menus.disabled, enabled: menus.enabled }, { disabled: 0, enabled: true }, "the Stream and Lines menus stay enabled while the log refreshes");
+    await page.locator("[data-instance-console-pause]").check();
+    await waitFor(page, () => !instanceLogsRequestInFlight, null, "no refresh running", 10000);
+    const changedWhileLoading = await page.evaluate(() => {
+      refreshInstanceLogs({ silent: true });
+      const loading = instanceLogsRequestInFlight;
+      const select = document.querySelector("[data-instances-log-stream]");
+      select.value = "stdin";
+      select.dispatchEvent(new Event("change", { bubbles: true }));
+      return loading;
+    });
+    assert.strictEqual(changedWhileLoading, true, "the stream was changed during a refresh");
+    await waitFor(page, () => lastRenderedInstanceLogEntries.length > 0 && lastRenderedInstanceLogEntries.every((entry) => entry.stream === "stdin"), null, "only the chosen stream's lines, with the view paused", 10000);
+    await page.locator("[data-instances-log-stream]").selectOption("all");
+    await page.locator("[data-instance-console-pause]").uncheck();
+    console.log(`PASS V10 Stream and Lines stay enabled over ${menus.refreshes} refreshes; a stream chosen during a refresh is loaded while paused`);
+
     // V4
     await page.locator('[data-instance-tab="settings"]').first().click();
     await waitFor(page, () => document.querySelector('[data-instance-config="memoryLimit"]')?.value === "2G", null, "settings loaded");
@@ -290,7 +328,7 @@ async function main() {
     console.log("PASS V7 no renderer errors");
     await page.locator('.instance-quick-actions [data-instance-action="stop"]').click().catch(() => {});
     await page.waitForTimeout(1500);
-    console.log(`Server view UI QA passed (9 checks). Screenshots: ${artifacts}`);
+    console.log(`Server view UI QA passed (10 checks). Screenshots: ${artifacts}`);
   } catch (error) {
     console.error(`Last messages shown: ${await failureContext()}`);
     throw error;

@@ -17055,12 +17055,14 @@ function updateInstanceActionButtons() {
     instancesFilterSelect.disabled = !hasInstancesBridge || getInstances().length === 0;
   }
 
+  // Not disabled while logs load: the Console tab reloads every two seconds, and
+  // the menus dimmed each time. refreshInstanceLogs() loads a changed choice.
   if (instancesLogStreamSelect) {
-    instancesLogStreamSelect.disabled = !selectedInstance || !hasInstancesBridge || instanceLogsRequestInFlight;
+    instancesLogStreamSelect.disabled = !selectedInstance || !hasInstancesBridge;
   }
 
   if (instancesLogLimitSelect) {
-    instancesLogLimitSelect.disabled = !selectedInstance || !hasInstancesBridge || instanceLogsRequestInFlight;
+    instancesLogLimitSelect.disabled = !selectedInstance || !hasInstancesBridge;
   }
 
   instancesStartButtons.forEach((button) => {
@@ -25357,6 +25359,8 @@ async function refreshInstanceLogs(options = {}) {
   instanceLogsRequestInFlight = true;
   const requestContext = getNodeRequestContext("instance-logs");
   updateInstanceActionButtons();
+  const readChoice = () => `${instancesLogStreamSelect?.value || "all"}:${instancesLogLimitSelect?.value || "200"}`;
+  const requestedChoice = readChoice();
 
   try {
     const stream = instancesLogStreamSelect?.value || "all";
@@ -25386,6 +25390,11 @@ async function refreshInstanceLogs(options = {}) {
     if (isNodeRequestCurrent(requestContext)) {
       instanceLogsRequestInFlight = false;
       updateInstanceActionButtons();
+      // Stream or Lines changed while this was loading. A paused view has no
+      // next refresh, so load the new choice now.
+      if (requestInstanceId === selectedInstanceId && readChoice() !== requestedChoice) {
+        refreshInstanceLogs();
+      }
     }
   }
 }
