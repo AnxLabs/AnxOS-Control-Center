@@ -13,7 +13,7 @@ Plan: `PLANS.md` (Build 219 section). Protocol: `AGENTS.md` (ADP).
 | 219-C stage 0 (rename-redirect test) | **Prepared, not run** (`a75feb23`). Waiting for the owner's approval to create, then later delete, the disposable repository. |
 | 219-C stage 2 (production rename) | **Not in Build 219**, as planned. |
 | 219-D Infrastructure readiness | **Complete, read-only** (`4d4289fb`). No machine changed. |
-| 219-E Stabilization and RC preparation | **Local work complete.** Version 219, release notes, known limitations and docs (`7147981a`); gate passed (below). Signed RC1 built (run 46831189524, `5f10940e`), installed and accepted on the owner's PC: **RC1 blocked** by three Build 219 wording defects (below), fixed. Signed RC2 built (run 46956543926, `3de72fe4`) and installed: **RC2 blocked** by one Blueprint editor defect (below), fixed in `bfa655bf`; the Docker totals fix `ab2cf7bf` was added at the owner's request. Signed RC3 built (run 47035289542, `ab2cf7bf`) and installed: **RC3 blocked** by Blueprint editor defects (below), fixed in `7db5ceab` and validated. Signed RC4 built (run 47047711112, `982617f4`), verified and installed: **RC4 blocked** by Blueprint defects (below), fixed in `09760c7d`, `1430e37c` and `273ee4ec`, and validated. Waiting for approval to push and build RC5. |
+| 219-E Stabilization and RC preparation | **Local work complete.** Version 219, release notes, known limitations and docs (`7147981a`); gate passed (below). Signed RC1 built (run 46831189524, `5f10940e`), installed and accepted on the owner's PC: **RC1 blocked** by three Build 219 wording defects (below), fixed. Signed RC2 built (run 46956543926, `3de72fe4`) and installed: **RC2 blocked** by one Blueprint editor defect (below), fixed in `bfa655bf`; the Docker totals fix `ab2cf7bf` was added at the owner's request. Signed RC3 built (run 47035289542, `ab2cf7bf`) and installed: **RC3 blocked** by Blueprint editor defects (below), fixed in `7db5ceab` and validated. Signed RC4 built (run 47047711112, `982617f4`), verified and installed: **RC4 blocked** by Blueprint defects (below), fixed in `09760c7d`, `1430e37c` and `273ee4ec`, and validated. Signed RC5 built (run 47264767959, `c9b320fd`) and verified; waiting for "confirmed" to install it. |
 
 ## Repository
 
@@ -487,7 +487,7 @@ validation, RC validation (453/453 on Linux), Windows (signed), Linux.
   and Node runtime are byte-identical; `update-helper` changed; the same 5 new
   files; nothing removed; no CR byte in any text file. `agent-release.json`
   reports `2.0-build219` from `982617f4`, clean tree.
-- Downloaded to `%LOCALAPPDATA%AnxHost-RCuild219-rc4-run47047711112`.
+- Downloaded to `%LOCALAPPDATA%\AnxHost-RC\build219-rc4-run47047711112`.
 
 ## RC4 acceptance on the owner's PC (2026-12-03, after "confirmed")
 
@@ -496,7 +496,7 @@ published. Fixed in `09760c7d`.
 
 **Install.** Backup first: 15,666 app-data files (0 failed) and a hash manifest
 of 704 config files, in
-`%LOCALAPPDATA%AnxHost-RC-backupsefore-build219-rc4-20261203-112907`. Setup
+`%LOCALAPPDATA%\AnxHost-RC-backups\before-build219-rc4-20261203-112907`. Setup
 found Build 219 (RC3) and offered Repair. It ended "Build 219 · Helper running".
 Before the app was opened, 702 config files were byte-identical; the other two
 (`telemetry.json`, `alerts.json`) were written by the still-running RC3 before
@@ -643,6 +643,39 @@ in 3 refreshes) and on a fix that only keeps the menus enabled. T3 is unchanged.
   programs kept the PC busy. Alternated with the committed code (`427896b7`), A2
   passed 5 of 5 runs with these changes and 4 of 5 without. No cause in the
   product was found. The check is unchanged.
+
+## RC5 (signed): run 47264767959, commit `c9b320fd`
+
+The owner approved the push and RC5 on 2026-12-03. `dev` was fast-forwarded
+`982617f4..c9b320fd` (9 commits: the RC4 record and acceptance, the Blueprint
+fixes, the test isolation, the app's own entry, the Console menus, docs) and built
+by `windows-release.yml` (workflow_dispatch; publish skipped, nothing released).
+All jobs green: static validation, RC validation (453/453 on Linux), Windows
+(signed), Linux.
+
+| Artifact | SHA-256 |
+| --- | --- |
+| `AnxOS-Control-Center-Setup-2.0-build219.exe` (441,657,896 bytes) | `49b37d2ffada2e26773a782a5e90a6041dcd77a8c01f7dbedd8751a0712d59f3` |
+| `AnxOS-Control-Center-2.0-build219-portable.exe` (439,913,896 bytes) | `5af4545b47085b590abe13d4d5fec4af0bf1061b85b2026828ab2f4daca3937a` |
+| `AnxOS-Control-Center-2.0-build219.deb` | `86c3e82af9ab1dccc38f290e98995b2f3f971d038e1798bdbf3dd109e9e74d1d` |
+| `AnxOS-Control-Center-2.0-build219.AppImage` | `78fc39b3a9632e1e11fb79ea61bc74d68f20215b05d7b4f94d57a69f09d6f2f1` |
+| `AnxOS-Agent-2.0-build219.deb` | `a9fddde4c85ba26786cda74f47b9fdfec338ba11daf4c8db74399b27c09fea94` |
+| `latest.yml` | `35f65546a0336c7886a9d3dc6c43c977d7efb07768632113edef58561436202d` |
+
+- Setup and portable: Authenticode Valid, timestamped, `CN=Anjo ROSIMO,
+  O=Anjo ROSIMO`. The issuer is Microsoft ID Verified CS **AOC** CA 04 (RC1 to RC4:
+  EOC CA 04). Trusted Signing rotates it; the PCA and root are the same, the chain
+  builds with an online revocation check, and the app and Setup pin only the
+  "Microsoft ID Verified CS" prefix.
+- Setup is 4,848 bytes larger than RC4's. `latest.yml` matches Setup's SHA-512
+  and size; `latest-linux.yml` matches the AppImage and `.deb`. The Agent's
+  `.sha256` file matches the package.
+- Agent package against published Build 218 (WSL Ubuntu 24.04): the same result
+  as RC4. Maintainer scripts, unit, sudoers rule, `agent.env.example`, launcher
+  and Node runtime are byte-identical; `update-helper` changed; the same 5 new
+  files; nothing removed; no CR byte in any text file. `agent-release.json`
+  reports `2.0-build219` from `c9b320fd`, clean tree.
+- Downloaded to `%LOCALAPPDATA%\AnxHost-RC\build219-rc5-run47264767959`.
 
 ## Deferred, honestly
 
