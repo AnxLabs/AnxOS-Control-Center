@@ -604,6 +604,9 @@ const agentControlSections = document.querySelectorAll("[data-agent-control-sect
 let agentControlState = null;
 let agentControlBusy = false;
 let agentControlRefreshInFlight = false;
+let agentControlRefreshSettled = Promise.resolve();
+// Counts finished actions, so a reply read before one is never shown after it.
+let agentControlActionsFinished = 0;
 let agentControlPollTimer = null;
 let agentControlLastRuntimeSnapshot = null;
 let agentCompatibilityDismissedKey = "";
@@ -2242,7 +2245,6 @@ function getFriendlyDashboardState() {
   const nodeHealth = getSharedNodeHealthModel(selectedNode);
   const agentSummary = getOnboardingAgentSummary();
   const onboardingComplete = getCurrentSettings()["onboarding.completed"] === true;
-  const dockerReady = dockerWorkspaceState?.ready === true;
   const metrics = {
     selectedSystem: `${activeTarget.name} · ${activeTarget.targetType === "application-host" ? "Local Application Host" : activeTarget.targetType === "local-agent" ? "Local Agent" : "Remote Agent"}`,
     selectedSystemStatus: activeTarget.connectionState.label,
@@ -2318,7 +2320,8 @@ function getFriendlyDashboardState() {
         action: "selected-computer",
       }
       : { title: "Connect your local Agent", detail: "Open Agent Control to check service state and recovery actions.", action: "agent-control" };
-  } else if (!dockerReady) {
+  } else if (dockerWorkspaceState?.key === "not-installed") {
+    // Only when a check found it missing: Docker is first read on its own page.
     next = { title: "Install Docker", detail: "Docker is optional, but useful for container workloads.", action: "docker" };
   } else if (instancesLoaded && !instances.length) {
     next = { title: "Create your first server", detail: "Browse the Marketplace and install a supported server.", action: "marketplace" };
@@ -5468,11 +5471,10 @@ function getAgentControlOverviewTarget(payload = agentControlState) {
   if (!payload) return null;
   const currentNodeId = getSelectedNodeId();
   if (payload.selectedNodeId && currentNodeId && payload.selectedNodeId !== currentNodeId) {
-    // The last reply was read while another computer was selected. Only what it
-    // says about the one selected now may be shown or acted on, never its
-    // activeAgent: a click would reach the computer selected before.
-    if (currentNodeId === "application-host") return payload.local || null;
-    return (Array.isArray(payload.remote) ? payload.remote : []).find((agent) => agent.nodeId === currentNodeId) || null;
+    // The last reply was read while another computer was selected. Such a reply
+    // doesn't measure the others (this PC's Agent isn't even asked), so nothing
+    // in it describes the computer selected now, and nothing in it may be acted on.
+    return null;
   }
   const selectedNodeId = payload.selectedNodeId || currentNodeId;
   if (selectedNodeId === "application-host" && payload.local) {
@@ -5719,6 +5721,8 @@ function describeAgentControlImpact(action, isLocal) {
   const thisPc = "This PC";
   const local = {
     stop: { computer: thisPc, what: "Stops this PC's Local Agent.", servers: "Servers the Local Agent runs stop. AnxHost reconnects when the Agent starts again." },
+    restart: { computer: thisPc, what: "Stops this PC's Local Agent and starts it again.", servers: "Servers the Local Agent runs stop. Those set to start with the computer start again." },
+    rotateToken: { computer: thisPc, what: "Replaces this PC's Agent credential and restarts the Agent.", servers: "Servers the Local Agent runs stop. Those set to start with the computer start again." },
     forceRestart: { computer: thisPc, what: "Ends the Agent process immediately and starts it again.", servers: "Servers it runs may stop without saving." },
     repairAgent: { computer: thisPc, what: "Reinstalls the Agent's background registration and restarts it.", servers: "Servers the Local Agent runs stop while it restarts.", data: "Kept." },
     stopOldLocalAgentAndRepair: { computer: thisPc, what: "Stops only a verified old AnxHost Local Agent, recreates local credentials and repairs Windows startup.", data: "Kept. Only the old process and its startup registration change." },
@@ -7465,10 +7469,13 @@ async function refreshAgentControl({ includeConfig = false } = {}) {
     return;
   }
   agentControlRefreshInFlight = true;
+  let settle;
+  agentControlRefreshSettled = new Promise((resolve) => { settle = resolve; });
+  const actionsFinished = agentControlActionsFinished;
   const requestContext = getNodeRequestContext("agent-control");
   try {
     const payload = await api.list(getNodeScopedPayload(requestContext));
-    if (!isNodeRequestCurrent(requestContext)) {
+    if (!isNodeRequestCurrent(requestContext) || actionsFinished !== agentControlActionsFinished) {
       return;
     }
     applyCanonicalNodeStateSnapshot(payload?.nodeState, requestContext);
@@ -7482,6 +7489,7 @@ async function refreshAgentControl({ includeConfig = false } = {}) {
     setAgentControlStatusPill("Unavailable");
   } finally {
     agentControlRefreshInFlight = false;
+    settle();
   }
 }
 
@@ -7592,7 +7600,7 @@ async function runAgentControlAction(action, { target = "selected" } = {}) {
     },
     confirmLabel: action === "stop" ? "Stop Agent" : "Restart Agent",
   }))) return;
-  const destructive = { stop: ["Stop local Agent?", "Active Agent operations will disconnect."], forceRestart: ["Force restart local Agent?", "The Agent process will be terminated immediately."], repairAgent: ["Repair local Agent?", "Background registration will be reinstalled and the Agent restarted."], stopOldLocalAgentAndRepair: ["Stop Old Local Agent and Repair?", "AnxHost will stop only a verified old AnxHost Local Agent process, recreate local credentials, and repair Windows startup registration."], updateAllAgents: ["Update all Agents?", "AnxHost updates each connected Linux computer's Agent to this Desktop's build over SSH, one at a time. Package installs use the verified release package and roll back if the new Agent doesn't come up. A computer with servers running under its Agent is skipped; Docker containers and separate system services keep running."], updateAgent: remoteUpdateSupport.supported ? ["Update the Agent on this node?", "AnxHost updates the node's Agent to this Desktop's build over SSH: from the verified release package when the Agent is installed as a package, otherwise from the bundled runtime. It backs up, restarts and verifies the Agent, and rolls back if it doesn't come up. Servers running under the Agent stop during the restart; a package install is refused while any run."] : ["Update Local Agent?", "AnxHost will back up Agent configuration, stop the Local Agent, repair the bundled runtime registration, restart it, and verify health."], uninstallService: ["Uninstall Agent background service?", "Automatic startup will be removed."], resetConfig: ["Reset Agent configuration?", "Current settings will be backed up before defaults are restored."] }[action];
+  const destructive = { stop: ["Stop local Agent?", "Active Agent operations will disconnect."], restart: ["Restart local Agent?", "Active Agent operations will disconnect while it restarts."], rotateToken: ["Rotate the Agent token?", "This PC's Agent gets a new credential and restarts to use it."], forceRestart: ["Force restart local Agent?", "The Agent process will be terminated immediately."], repairAgent: ["Repair local Agent?", "Background registration will be reinstalled and the Agent restarted."], stopOldLocalAgentAndRepair: ["Stop Old Local Agent and Repair?", "AnxHost will stop only a verified old AnxHost Local Agent process, recreate local credentials, and repair Windows startup registration."], updateAllAgents: ["Update all Agents?", "AnxHost updates each connected Linux computer's Agent to this Desktop's build over SSH, one at a time. Package installs use the verified release package and roll back if the new Agent doesn't come up. A computer with servers running under its Agent is skipped; Docker containers and separate system services keep running."], updateAgent: remoteUpdateSupport.supported ? ["Update the Agent on this node?", "AnxHost updates the node's Agent to this Desktop's build over SSH: from the verified release package when the Agent is installed as a package, otherwise from the bundled runtime. It backs up, restarts and verifies the Agent, and rolls back if it doesn't come up. Servers running under the Agent stop during the restart; a package install is refused while any run."] : ["Update Local Agent?", "AnxHost will back up Agent configuration, stop the Local Agent, repair the bundled runtime registration, restart it, and verify health."], uninstallService: ["Uninstall Agent background service?", "Automatic startup will be removed."], resetConfig: ["Reset Agent configuration?", "Current settings will be backed up before defaults are restored."] }[action];
   if (action === "updateAgent" && remoteUpdateSupport.supported) {
     if (!(await confirmRemoteAgentUpdate(remoteUpdateSupport, remoteNodeName))) return;
   } else if (destructive && !remoteLifecycleAction && !(await createSecurityConfirmation({ title: destructive[0], message: destructive[1], impact: describeAgentControlImpact(action, isLocalActionTarget), confirmLabel: "Continue" }))) return;
@@ -7842,10 +7850,19 @@ async function runAgentControlAction(action, { target = "selected" } = {}) {
       await refreshNodes();
     }
     else if (typeof api[action] === "function") await api[action]();
+    // The Agent was stopped or replaced on purpose: what it last reported is over,
+    // not a brief interruption to bridge.
+    if (["stop", "restart", "forceRestart", "rotateToken"].includes(action)) agentControlLastRuntimeSnapshot = null;
     finishOperation(operationId, true, "Agent operation completed.");
     showToast("Agent operation completed.", "success");
   } catch (error) { const message = normalizeIpcErrorMessage(error, "Agent operation failed."); finishOperation(operationId, false, message); if (action === "installLocalAgent") { if (agentLocalInstallerStatus) { agentLocalInstallerStatus.textContent = "Needs attention"; agentLocalInstallerStatus.className = "status-pill status-pill--warning"; } if (Array.isArray(error?.steps)) renderLocalAgentInstallerSteps(error.steps); } showToast(message, "error"); if (agentControlMessage) agentControlMessage.textContent = message; }
-  finally { agentControlBusy = false; await refreshAgentControl(); }
+  finally {
+    agentControlBusy = false;
+    agentControlActionsFinished += 1;
+    // A poll that started earlier would make this refresh return at once.
+    await agentControlRefreshSettled;
+    await refreshAgentControl();
+  }
 }
 
 async function runAgentCompatibilityAction(action) {
@@ -12254,7 +12271,10 @@ function renderPlayitSnapshot(snapshot) {
   setField("playitTraffic", formatPlayitTraffic(snapshot));
   setField("playitSummary", playitState.summary);
   setField("publicAccessServices", playitState.hasTunnelEvidence ? "1 service" : "No public services");
-  setField("publicAccessActiveTunnels", playitState.state === "connected" || playitState.state === "running" ? "1 active" : "None");
+  // Older Agents list no tunnels, only that one is connected.
+  const playitActive = playitState.state === "connected" || playitState.state === "running";
+  const playitTunnelCount = (Array.isArray(snapshot?.tunnels) ? snapshot.tunnels : []).filter((tunnel) => tunnel?.publicAddress).length;
+  setField("publicAccessActiveTunnels", playitActive ? `${Math.max(1, playitTunnelCount)} active` : "None");
   setField("publicAccessProvider", "Playit.gg");
   setField("publicAccessServiceName", tunnelAddress !== "Unavailable" ? "Public service" : "Unconfigured service");
   setField("publicAccessActivity", snapshot?.lastSuccessfulRefreshAt ? `Checked ${formatDateTime(snapshot.lastSuccessfulRefreshAt)}` : "Status checked");
@@ -12395,7 +12415,7 @@ function renderPublicAccessSnapshot(snapshot = {}) {
     setField("publicAccessProvider", service.providerName || snapshot.connectedProvider || "Playit.gg");
     setField("publicAccessServices", `${services.length} service${services.length === 1 ? "" : "s"}`);
     const serviceActive = service.status === "Public" || service.status === "Provider running";
-    setField("publicAccessActiveTunnels", serviceActive ? "1 active" : service.publicAddress ? "1 configured" : "None");
+    setField("publicAccessActiveTunnels", serviceActive ? `${Math.max(1, activeTunnels)} active` : service.publicAddress ? "1 configured" : "None");
     setField("publicAccessActivity", snapshot.recentActivity?.[0]?.label || "Status checked");
   } else {
     selectedPublicAccessServiceId = null;
@@ -23170,7 +23190,14 @@ function formatBackupPolicyVerdict(backup) {
   }
   return backup.retentionPolicyMet
     ? " · retention policy met"
-    : ` · retention policy: ${backup.retentionPolicyReason || "not met"}`;
+    : ` · ${describeBackupRetentionReason(backup.retentionPolicyReason)}`;
+}
+
+function describeBackupRetentionReason(reason) {
+  return {
+    backup_age_exceeds_max_age_days: "older than the retention policy keeps",
+    beyond_keep_last_count: "beyond the number of backups the retention policy keeps",
+  }[reason] || "outside the retention policy";
 }
 
 function renderBackupSummary() {
@@ -28286,12 +28313,21 @@ function renderAlertsPanel() {
   alertsState.alerts.forEach((alert) => alertsList.append(createAlertItem(alert)));
 }
 
+// The alert engine only knows computers by ID.
+function nameComputersInAlertText(text) {
+  return (nodesState.nodes || []).reduce((result, node) => (
+    node?.id && node.displayName ? result.replace(new RegExp(`(^|[\\s/])${node.id.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?=$|[\\s/.,;])`, "g"), (match, before) => `${before}${node.displayName}`) : result
+  ), String(text || ""));
+}
+
 function createAlertItem(alert) {
+  const target = nameComputersInAlertText(alert?.target);
+  const detail = nameComputersInAlertText(alert?.message);
   const item = document.createElement("article");
   item.className = "notification-item alert-item";
   item.dataset.severity = alert?.severity === "critical" ? "critical" : "warning";
   item.setAttribute("role", "listitem");
-  item.setAttribute("aria-label", `${formatAlertConditionLabel(alert?.condition)} alert for ${alert?.target || "unknown target"}`);
+  item.setAttribute("aria-label", `${formatAlertConditionLabel(alert?.condition)} alert for ${target || "unknown target"}`);
 
   const header = document.createElement("div");
   header.className = "notification-item__header";
@@ -28301,7 +28337,7 @@ function createAlertItem(alert) {
     createTextElement("strong", alert?.title || formatAlertConditionLabel(alert?.condition)),
     createTextElement("small", [
       formatAlertConditionLabel(alert?.condition),
-      alert?.target ? `Target ${alert.target}` : "",
+      target ? `Target ${target}` : "",
       Number(alert?.occurrences) > 1 ? `${alert.occurrences} occurrences` : "",
       alert?.lastSeenAt ? `Last seen ${formatDateTime(alert.lastSeenAt)}` : "",
     ].filter(Boolean).join(" · ")),
@@ -28323,8 +28359,8 @@ function createAlertItem(alert) {
   );
   header.append(titleWrap, badges);
 
-  const message = createTextElement("p", alert?.message || "No detail available.");
-  message.title = alert?.message || "";
+  const message = createTextElement("p", detail || "No detail available.");
+  message.title = detail;
 
   const actions = document.createElement("div");
   actions.className = "notification-item__actions";

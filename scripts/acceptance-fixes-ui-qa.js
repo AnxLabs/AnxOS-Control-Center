@@ -41,6 +41,14 @@
 //       download whose size nobody gave reads "size unknown"
 //   A15 "Restore AnxHost Helper" is offered after sign-in, without opening
 //       Agent Control
+// Found by the Build 219 RC6 acceptance in the installed app:
+//   A16 after a switch, Agent Control claims nothing about the new computer
+//       (not "Degraded", not "Not supported") until a reply read for it arrives
+//   A17 Restart and Rotate Token on this PC's Agent ask first, because both stop
+//       its servers, and after Stop the last "Running" reading is not shown again
+//   A18 Home does not suggest "Install Docker" when Docker was never checked
+//   A19 alerts name a computer, not its ID; a backup's retention reason is a
+//       sentence; Rotate Token shows the device ID, not the client count
 // Set ACCEPTANCE_QA_SHOTS=<dir> to keep screenshots. ANX_QA_APP_ROOT runs
 // these checks against another checkout (used to show they fail before the
 // fixes).
@@ -185,6 +193,9 @@ async function main() {
     });
     if (!runs("A2")) {
       await unlock();
+      // A reload during the app's first load cancels it (ERR_ABORTED) and never
+      // finishes itself.
+      await page.waitForLoadState("load");
       await page.reload();
       await waitFor(page, () => securityState?.localOwnerAuthenticated === true, null, "unlocked", 60000);
       if (await useDevice.isVisible().catch(() => false)) await useDevice.click();
@@ -630,10 +641,138 @@ async function main() {
       console.log("PASS A15 Restore AnxHost Helper is offered after sign-in");
     });
 
+    await check("A16", async () => {
+      const problems = [];
+      const visit = async (from, to) => {
+        await page.evaluate(async (id) => { await selectNode(id); window.showPage("agent-control"); await refreshAgentControl({ includeConfig: true }); }, from);
+        await waitFor(page, (id) => agentControlState?.selectedNodeId === id, from, `an Agent Control reply for ${from}`, 60000);
+        const shown = await page.evaluate((id) => {
+          selectNode(id);
+          return {
+            pill: document.querySelector("[data-agent-control-status]")?.textContent.trim(),
+            fields: [...document.querySelectorAll("[data-agent-control-field]")].map((field) => field.textContent.trim()).filter((text) => text !== "Checking..."),
+          };
+        }, to);
+        if (shown.pill !== "Checking" || shown.fields.length) problems.push(`${from} to ${to}: "${shown.pill}", ${shown.fields.slice(0, 4).join(" | ")}`);
+        await waitFor(page, (id) => agentControlState?.selectedNodeId === id, to, `an Agent Control reply for ${to}`, 60000);
+      };
+      await visit("lab", "application-host");
+      await visit("application-host", "lab");
+      assert.deepStrictEqual(problems, [], "nothing is claimed before a reply for that computer");
+      const settled = await page.evaluate(() => document.querySelector("[data-agent-control-status]")?.textContent.trim());
+      assert.strictEqual(settled, "Connected", "and the reply for Lab is shown when it arrives");
+      console.log("PASS A16 Agent Control waits for a reply about the new computer");
+    });
+
+    await check("A17", async () => {
+      await app.evaluate(({ ipcMain }) => {
+        globalThis.__qaAgentCalls = [];
+        for (const name of ["start", "stop", "restart", "pairLocalAgent"]) {
+          ipcMain.removeHandler(`agentControl:${name}`);
+          ipcMain.handle(`agentControl:${name}`, () => { globalThis.__qaAgentCalls.push(name); return {}; });
+        }
+      });
+      await page.evaluate(async () => { await selectNode("application-host"); window.showPage("agent-control"); await refreshAgentControl({ includeConfig: true }); });
+      await waitFor(page, () => agentControlState?.selectedNodeId === "application-host" && Boolean(agentControlState.local?.runtime), null, "an Agent Control reply for this PC", 60000);
+      const asked = [];
+      for (const action of ["restart", "rotateToken"]) {
+        asked.push(await page.evaluate(async (name) => {
+          const before = new Set(document.querySelectorAll(".app-modal-backdrop"));
+          const done = runAgentControlAction(name, { target: "local" });
+          await new Promise((resolve) => setTimeout(resolve, 400));
+          const dialog = [...document.querySelectorAll(".app-modal-backdrop")].find((entry) => !before.has(entry));
+          const text = dialog?.innerText || "";
+          dialog?.querySelector(".app-modal__close")?.click();
+          await done;
+          return { name, text };
+        }, action));
+      }
+      const calls = await app.evaluate(() => globalThis.__qaAgentCalls);
+      assert.deepStrictEqual(calls, [], "nothing is restarted before the question is answered");
+      for (const { name, text } of asked) assert.match(text, /Servers the Local Agent runs/, `${name} says what happens to this PC's servers (${text})`);
+      // The next reply was read while the Agent still ran, and it arrives after
+      // Stop has finished: the page polls every 3 s, so this happens often.
+      // Polling is off here only so that this one reply is in flight, not another.
+      const stoppedReply = await page.evaluate(async () => {
+        clearInterval(agentControlPollTimer);
+        while (agentControlRefreshInFlight) await new Promise((resolve) => setTimeout(resolve, 20));
+        // This checkout's app sees the PC's real startup task, which isn't its own,
+        // so it calls the state "unknown". What our own stopped task reads as is S7
+        // in agent-control-foreign-task-stop-smoke.
+        const stopped = (agent) => agent && { ...agent, runtime: { ...agent.runtime, serviceState: "stopped" } };
+        return { ...agentControlState, local: stopped(agentControlState.local), activeAgent: stopped(agentControlState.activeAgent) };
+      });
+      const ranBefore = (agent) => agent && { ...agent, runtime: { ...agent.runtime, connected: true, reachable: true, serviceState: "running", latencyMs: 15, uptimeSeconds: 120 } };
+      await app.evaluate(({ ipcMain }, replies) => {
+        let first = true;
+        ipcMain.removeHandler("agentControl:list");
+        ipcMain.handle("agentControl:list", async () => {
+          if (!first) return replies.stopped;
+          first = false;
+          await new Promise((resolve) => setTimeout(resolve, 2500));
+          return replies.running;
+        });
+      }, { stopped: stoppedReply, running: { ...stoppedReply, local: ranBefore(stoppedReply.local), activeAgent: ranBefore(stoppedReply.activeAgent) } });
+      const after = await page.evaluate(async () => {
+        // A reading from a second ago, as while the Agent was still running.
+        const local = agentControlState.local;
+        agentControlLastRuntimeSnapshot = { owner: local.nodeId || local.targetType || "local-agent", runtime: { ...local.runtime, connected: true, reachable: true, serviceState: "running", latencyMs: 15, uptimeSeconds: 120 }, timestamp: Date.now() };
+        refreshAgentControl();
+        const before = new Set(document.querySelectorAll(".app-modal-backdrop"));
+        const done = runAgentControlAction("stop", { target: "local" });
+        await new Promise((resolve) => setTimeout(resolve, 400));
+        const dialog = [...document.querySelectorAll(".app-modal-backdrop")].find((entry) => !before.has(entry));
+        [...dialog.querySelectorAll("button")].find((button) => button.textContent.trim() === "Continue").click();
+        await done;
+        const read = (name) => document.querySelector(`[data-agent-control-field="${name}"]`)?.textContent.trim();
+        return { process: read("pid"), latency: read("latency") };
+      });
+      assert.deepStrictEqual(await app.evaluate(() => globalThis.__qaAgentCalls), ["stop"]);
+      assert.deepStrictEqual(after, { process: "Stopped", latency: "Unavailable" }, "a stopped Agent is not shown as running");
+      console.log("PASS A17 Restart and Rotate Token ask first; a stopped Agent reads Stopped");
+    });
+
+    await check("A18", async () => {
+      const next = await page.evaluate(async () => {
+        await selectNode("lab");
+        const read = (state) => { dockerWorkspaceState = state; return getFriendlyDashboardState().next.title; };
+        const saved = getOnboardingAgentSummary;
+        window.getOnboardingAgentSummary = () => ({ status: "Connected" });
+        try {
+          return {
+            never: read(null),
+            unknown: read({ key: "unknown", ready: false }),
+            stopped: read({ key: "daemon-stopped", ready: false }),
+            missing: read({ key: "not-installed", ready: false }),
+          };
+        } finally { window.getOnboardingAgentSummary = saved; dockerWorkspaceState = null; }
+      });
+      for (const name of ["never", "unknown", "stopped"]) assert.notStrictEqual(next[name], "Install Docker", `Docker ${name}: nothing says it is missing (${JSON.stringify(next)})`);
+      assert.strictEqual(next.missing, "Install Docker", "it is suggested when a check found it missing");
+      console.log("PASS A18 Install Docker is suggested only when Docker was found missing");
+    });
+
+    await check("A19", async () => {
+      const shown = await page.evaluate(() => {
+        const item = createAlertItem({ id: "a", condition: "node-offline", severity: "critical", target: "vps", title: "Node offline", message: "Node vps is offline; it is not reporting as online." });
+        const backup = createAlertItem({ id: "b", condition: "backup-age", severity: "warning", target: "vps/survival", title: "Backup age exceeded", message: "Newest backup for survival on vps is 91 day(s) old (policy 30 day(s))." });
+        return {
+          alert: item.textContent, label: item.getAttribute("aria-label"), backup: backup.textContent,
+          retention: formatBackupPolicyVerdict({ retentionPolicyMet: false, retentionPolicyReason: "backup_age_exceeds_max_age_days" }),
+          token: [...document.querySelectorAll('[data-agent-control-section="token"] .agent-section-grid > div')].map((entry) => `${entry.querySelector("span").textContent}:${entry.querySelector("strong").dataset.agentControlField || entry.querySelector("strong").dataset.agentLifecycleField || ""}`),
+        };
+      });
+      assert.ok(shown.alert.includes("Node VPS is offline") && !/\bvps\b/.test(shown.alert) && !/\bvps\b/.test(shown.label), `the alert names VPS (${shown.alert})`);
+      assert.ok(shown.backup.includes("survival on VPS is 91"), `the backup alert names VPS (${shown.backup})`);
+      assert.ok(!/_/.test(shown.retention) && /older than/.test(shown.retention), `the retention reason is a sentence (${shown.retention})`);
+      assert.ok(shown.token.includes("Device ID:deviceId") && !shown.token.some((entry) => entry.endsWith(":clients")), `Rotate Token shows the device ID (${shown.token.join(", ")})`);
+      console.log("PASS A19 alerts, retention and Rotate Token say what they mean");
+    });
+
     const unexpected = errors.filter((message) => !/ResizeObserver loop/.test(message));
     if (unexpected.length) failures.push(`renderer errors: ${unexpected.join(" | ")}`);
     if (failures.length) throw new Error(`${failures.length} check(s) failed:\n  ${failures.join("\n  ")}`);
-    console.log(`Acceptance fixes UI QA: ${only.size || 15} checks passed. Screenshots: ${shotsDir}`);
+    console.log(`Acceptance fixes UI QA: ${only.size || 19} checks passed. Screenshots: ${shotsDir}`);
   } finally {
     await Promise.race([app.close().catch(() => {}), new Promise((resolve) => setTimeout(resolve, 15000))]);
     await agent.stop().catch(() => {});

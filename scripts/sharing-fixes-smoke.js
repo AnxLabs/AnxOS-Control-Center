@@ -721,6 +721,8 @@ function declares(body, property, valuePattern) {
     });
     sandbox.renderPublicAccessSnapshot(two);
     assert.strictEqual(sandbox.fields.dashboardPublicAccessDetail, "2 services · 2 active", "every tunnel with an address is counted, a pending one is not");
+    // RC6 acceptance: the Sharing page itself still said "1 active".
+    assert.strictEqual(sandbox.fields.publicAccessActiveTunnels, "2 active", "the Sharing page counts them too");
   });
 
   // -------------------------------------------------------------------------

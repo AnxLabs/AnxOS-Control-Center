@@ -1903,7 +1903,8 @@ function normalizeServiceState(value, running) {
   if (/start/.test(text)) return "starting";
   if (/stop/.test(text)) return "stopping";
   if (running) return "running";
-  if (/stop|offline|inactive|registered|not-installed/.test(text)) return "stopped";
+  // Task Scheduler calls a task that isn't running "Ready".
+  if (/stop|offline|inactive|registered|not-installed|^ready$/.test(text)) return "stopped";
   if (/(^|\b)(run|running|active)(\b|$)/.test(text)) return "running";
   return "unknown";
 }

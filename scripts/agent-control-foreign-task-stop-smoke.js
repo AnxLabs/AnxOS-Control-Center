@@ -18,6 +18,8 @@
 //   S6 while another computer is selected, the Local Agent card's build is
 //      read from the Agent's public health reply with no credential, only
 //      for this installation's running Agent, and cached between polls
+//   S7 a task that isn't running, which Task Scheduler calls "Ready", is a
+//      stopped Agent, not an "Unknown" one
 // Windows is faked and every child_process call is replaced before the module
 // loads, so nothing on this machine is inspected, started or stopped.
 // Run: node scripts/agent-control-foreign-task-stop-smoke.js
@@ -254,7 +256,15 @@ const endCalls = () => calls.filter((call) => call[0] === "schtasks.exe" && call
       await new Promise((resolve) => fakeAgent.close(resolve));
     }
     console.log("PASS S6 the Local Agent's build is shown while another computer is selected, read without a credential");
-    console.log("Agent Control foreign task stop smoke passed (6 checks).");
+
+    // S7
+    taskExecutable = process.execPath;
+    taskState = "Ready";
+    const ready = await control.getStatus();
+    assert.strictEqual(ready.service.state, "ready", "this installation's healthy task, not running");
+    assert.strictEqual(ready.runtime.serviceState, "stopped");
+    console.log("PASS S7 a task that isn't running reads as a stopped Agent");
+    console.log("Agent Control foreign task stop smoke passed (7 checks).");
   } finally {
     Object.defineProperty(process, "platform", platformDescriptor);
     fs.rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
