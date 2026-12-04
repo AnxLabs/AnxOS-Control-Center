@@ -13,7 +13,7 @@ Plan: `PLANS.md` (Build 219 section). Protocol: `AGENTS.md` (ADP).
 | 219-C stage 0 (rename-redirect test) | **Prepared, not run** (`a75feb23`). Waiting for the owner's approval to create, then later delete, the disposable repository. |
 | 219-C stage 2 (production rename) | **Not in Build 219**, as planned. |
 | 219-D Infrastructure readiness | **Complete, read-only** (`4d4289fb`). No machine changed. |
-| 219-E Stabilization and RC preparation | **Local work complete.** Version 219, release notes, known limitations and docs (`7147981a`); gate passed (below). Signed RC1 built (run 46831189524, `5f10940e`), installed and accepted on the owner's PC: **RC1 blocked** by three Build 219 wording defects (below), fixed. Signed RC2 built (run 46956543926, `3de72fe4`) and installed: **RC2 blocked** by one Blueprint editor defect (below), fixed in `bfa655bf`; the Docker totals fix `ab2cf7bf` was added at the owner's request. Signed RC3 built (run 47035289542, `ab2cf7bf`) and installed: **RC3 blocked** by Blueprint editor defects (below), fixed in `7db5ceab` and validated. Signed RC4 built (run 47047711112, `982617f4`), verified and installed: **RC4 blocked** by Blueprint defects (below), fixed in `09760c7d`, `1430e37c` and `273ee4ec`, and validated. Signed RC5 built (run 47264767959, `c9b320fd`) verified and installed: **RC5 blocked** by defects older than Build 219 in how the Local Agent is stopped, restored and shown (below), fixed in `681ce280` and `15f4306f` and validated. Signed RC6 built (run 47318827275, `2cd6e7d6`) verified and installed: **RC6 blocked** by what Agent Control, the Blueprint review, Home and Sharing said (below), fixed in `e0bd3ac5` and `fe08ca34` and validated. RC7 needs approval to push and build. |
+| 219-E Stabilization and RC preparation | **Local work complete.** Version 219, release notes, known limitations and docs (`7147981a`); gate passed (below). Signed RC1 built (run 46831189524, `5f10940e`), installed and accepted on the owner's PC: **RC1 blocked** by three Build 219 wording defects (below), fixed. Signed RC2 built (run 46956543926, `3de72fe4`) and installed: **RC2 blocked** by one Blueprint editor defect (below), fixed in `bfa655bf`; the Docker totals fix `ab2cf7bf` was added at the owner's request. Signed RC3 built (run 47035289542, `ab2cf7bf`) and installed: **RC3 blocked** by Blueprint editor defects (below), fixed in `7db5ceab` and validated. Signed RC4 built (run 47047711112, `982617f4`), verified and installed: **RC4 blocked** by Blueprint defects (below), fixed in `09760c7d`, `1430e37c` and `273ee4ec`, and validated. Signed RC5 built (run 47264767959, `c9b320fd`) verified and installed: **RC5 blocked** by defects older than Build 219 in how the Local Agent is stopped, restored and shown (below), fixed in `681ce280` and `15f4306f` and validated. Signed RC6 built (run 47318827275, `2cd6e7d6`) verified and installed: **RC6 blocked** by what Agent Control, the Blueprint review, Home and Sharing said (below), fixed in `e0bd3ac5` and `fe08ca34` and validated. Signed RC7 built (run 47389353046, `a1604722`) and verified; waiting for "confirmed" to install it. |
 
 ## Repository
 
@@ -850,6 +850,38 @@ through Setup. The update from RC6 to RC7 is the first one where Setup can ask t
 - `build215-ui-qa` (not part of either gate) could not run: it needs a Docker test container,
   and Docker wasn't running on this PC.
 - Setup was not changed, so its own checks were not repeated beyond those in the gates.
+
+## RC7 (signed): run 47389353046, commit `a1604722`
+
+The owner approved the push and RC7 on 2026-12-04. `dev` was fast-forwarded
+`2cd6e7d6..a1604722` (4 commits: the RC6 record, the two RC6 fixes, docs) and built by
+`windows-release.yml` (workflow_dispatch; publish skipped, nothing released). All jobs
+green: static validation, RC validation (454/454 on Linux), Windows (signed), Linux.
+
+| Artifact | SHA-256 |
+| --- | --- |
+| `AnxOS-Control-Center-Setup-2.0-build219.exe` (441,670,472 bytes) | `3c69fa762a6366e2a1c514ad14382004f714facd567b2fe7c6d4af34eeecdf43` |
+| `AnxOS-Control-Center-2.0-build219-portable.exe` (439,922,360 bytes) | `00aab55497856995a7f5800dd62135868a03454e74a3fbfc926d34e9b95593c1` |
+| `AnxOS-Control-Center-2.0-build219.deb` | `805e2e3995e938b55a6218fd5440be74c741ba503cfd2b133ecc07dbcffeef80` |
+| `AnxOS-Control-Center-2.0-build219.AppImage` | `605818e5b62ea21bbfdaac535170859e01388747840aac569f31f393024e5219` |
+| `AnxOS-Agent-2.0-build219.deb` | `bcd134bd49019e08b7ed85e89ec2eb9a71a72bd859edeab350607738f1403028` |
+| `latest.yml` | `e38557a3d394ed1f4464a814ac555fa9b45bfefb28b0f0467a405e14d137b8a9` |
+
+- Setup and portable: Authenticode Valid, timestamped, `CN=Anjo ROSIMO, O=Anjo ROSIMO`,
+  issuer Microsoft ID Verified CS AOC CA 04 (as RC6). The chain builds with an online
+  revocation check.
+- Setup is 648 bytes larger than RC6's. `latest.yml` matches Setup's SHA-512 and size;
+  `latest-linux.yml` matches the AppImage and `.deb`. The Agent's `.sha256` file matches
+  the package.
+- Agent package against RC6's: only `agent-release.json`, `agentControlService.js` and
+  `blueprintPlan.js` differ. Against published Build 218: maintainer scripts, unit, sudoers
+  rule, `agent.env.example`, launcher and Node runtime are byte-identical; nothing removed;
+  no CR byte in any text file. `agent-release.json` reports `2.0-build219` from `a1604722`,
+  clean tree. `verify-packaged-app.js` found no unresolved require in the desktop `.deb`.
+- Downloaded to `%LOCALAPPDATA%\AnxHost-RCuild219-rc7-run47389353046`.
+
+Acceptance should also cover: Setup asking this PC's RC6 Helper to stop (the first update
+that can), what Setup then says, and every RC6 finding on the real app.
 
 ## Deferred, honestly
 
