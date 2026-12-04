@@ -250,10 +250,17 @@ const planFor = (doc, facts, extra = {}) => buildDeploymentPlan({ blueprint: mod
 const has = (plan, code, severity) => plan.findings.some((entry) => entry.code === code && (!severity || entry.severity === severity));
 
 async function planChecks() {
-  await check("P1", "a clean computer can deploy; nothing is published", () => {
+  await check("P1", "a clean computer can deploy; who can connect is stated honestly", () => {
     const plan = planFor(base(), goodFacts());
     assert.strictEqual(plan.canDeploy, true, JSON.stringify(plan.findings.filter((entry) => entry.severity === "block")));
-    assert.ok(has(plan, "NETWORK_LOCAL_ONLY", "info"));
+    // Docker's -p and game servers listen on every address, so on a computer with
+    // a public address the ports are public although AnxHost published nothing.
+    const network = plan.findings.find((entry) => entry.code === "NETWORK_REACH");
+    assert.strictEqual(network?.severity, "info");
+    assert.match(network.detail, /public address/);
+    assert.match(network.detail, /firewall/);
+    assert.doesNotMatch(`${network.title} ${network.detail}`, /nothing is published|this computer only/i);
+    assert.ok(/Docker/.test(network.detail), "Docker's own firewall rules are mentioned when a service uses Docker");
     assert.ok(has(plan, "DOCKER_READY", "ok"));
     assert.deepStrictEqual(plan.steps.map((step) => step.key), ["db", "web"]);
     assert.match(plan.resources.label, /Estimates/);

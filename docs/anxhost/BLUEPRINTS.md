@@ -59,7 +59,8 @@ The plan reads the chosen computer and classifies each finding:
 | --- | --- | --- |
 | Block | The app's own entry ("Windows Desktop"), which has no Agent (`AGENT_REQUIRED`), Agent unreachable or read-only, platform or architecture unsupported, Docker missing (never installed for you), a server name or port already taken, the computer's servers can't be read, not enough memory or disk, the same Blueprint already deploying | Deploy stays disabled |
 | Approve | Minecraft EULA, a secret to type, a missing dependency AnxHost would install with its existing installer | Must be ticked or typed in Configure |
-| Warn | Memory or disk tight, containers that couldn't be read, local network only, existing workloads on the computer (listed, never touched) | Acknowledged in Approve |
+| Warn | Memory or disk tight, containers that couldn't be read | Acknowledged in Approve |
+| Info | Who can connect to the ports (`NETWORK_REACH`: everyone who can reach the computer, so everyone on the internet if it has a public address; Docker's ports pass a Linux firewall such as ufw), existing workloads on the computer (listed, never touched), where files go | Shown; "who can connect" is repeated in Approve |
 
 Resource numbers are estimates from template defaults and are labelled that
 way. The plan never installs anything, changes a firewall or router, or

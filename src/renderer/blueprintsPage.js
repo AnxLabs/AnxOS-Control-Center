@@ -1093,7 +1093,7 @@
         ["Your data", "Nothing existing is removed. If a service fails, what was installed stays so you can retry or remove it."],
         ["How long", toInstall.some((step) => step.runtime === "steamcmd" || step.runtime === "docker") ? "Several minutes; downloads can take longer." : "A few minutes."],
         ["If it fails", "The deployment stops that service, keeps the others, and shows Retry. AnxHost never rolls back by deleting things for you."],
-        ["Internet", "Nothing is published. The firewall and router are not changed."],
+        ["Network", plan.findings.find((entry) => entry.code === "NETWORK_REACH")?.detail || "The firewall and router are not changed."],
       ];
       const list = el("dl", "app-modal__details blueprint-wizard__impact");
       rows.forEach(([label, value]) => list.append(el("dt", "", label), el("dd", "", value)));

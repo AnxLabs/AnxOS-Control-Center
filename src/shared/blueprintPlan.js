@@ -260,7 +260,8 @@ function buildDeploymentPlan({ blueprint, catalog, facts = {}, node = {}, deploy
       : containersKnown ? "Nothing else runs here yet" : "No servers here yet";
     findings.push(finding("info", "EXISTING_WORKLOADS", title, "Existing servers and containers aren't stopped, changed or removed."));
   }
-  findings.push(finding("info", "NETWORK_LOCAL_ONLY", "Nothing is published to the internet", "Ports open on this computer only. AnxHost doesn't change the firewall or router. To share a server later, use Network."));
+  // Servers and Docker's port mappings listen on every address of the computer.
+  findings.push(finding("info", "NETWORK_REACH", "Who can connect", `Anyone who can reach this computer may be able to use these ports: usually only your own network, but the whole internet if it has a public address, as rented servers do. AnxHost doesn't change the firewall or router.${needsDocker ? " On Linux, Docker opens its ports past firewalls such as ufw." : ""} To share a server on purpose, use Network.`));
   if (facts.instanceRoot) {
     findings.push(finding("info", "STORAGE_LOCATION", "Where files go", `Into the Agent's server folder (${facts.instanceRoot}). Write access is confirmed when the first service installs.`));
   }
