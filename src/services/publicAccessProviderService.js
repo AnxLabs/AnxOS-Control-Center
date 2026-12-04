@@ -26,6 +26,7 @@ const {
   buildPlayitProviderState,
   buildPublicAccessSnapshot,
   buildServiceFromPlayitSnapshot,
+  countActiveTunnels,
   createProviderState,
   detectCloudflareProvider,
   detectTailscaleProvider,
@@ -346,6 +347,7 @@ function normalizeSnapshotContext(snapshot = {}, context = {}) {
     nodeId: context.nodeId || snapshot.nodeId || null,
     platform: context.platform || snapshot.platform || null,
     checkedAt,
+    activeTunnels: Math.max(Number(snapshot.activeTunnels) || 0, countActiveTunnels(snapshot.playit)),
     providers: Array.isArray(snapshot.providers)
       ? snapshot.providers.map((provider) => normalizeProviderContext(provider, { ...context, checkedAt }))
       : [],

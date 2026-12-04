@@ -840,6 +840,12 @@ function createManualPortForwardingProviderState(context = {}) {
   });
 }
 
+// Agents before Build 219 report 1 however many tunnels they list, so the desktop
+// counts again from the list in their snapshot.
+function countActiveTunnels(playitSnapshot = {}) {
+  return (Array.isArray(playitSnapshot?.tunnels) ? playitSnapshot.tunnels : []).filter((tunnel) => tunnel?.publicAddress).length;
+}
+
 async function buildPublicAccessSnapshot({ runCommand, getPlayitSnapshot, nodeId = null, platform = process.platform } = {}) {
   let playitSnapshot;
   try {
@@ -873,10 +879,7 @@ async function buildPublicAccessSnapshot({ runCommand, getPlayitSnapshot, nodeId
     provider,
     providers: providerStates,
     services: [service],
-    activeTunnels: Math.max(
-      service.publicAddress ? 1 : 0,
-      (Array.isArray(playitSnapshot.tunnels) ? playitSnapshot.tunnels : []).filter((tunnel) => tunnel?.publicAddress).length,
-    ),
+    activeTunnels: Math.max(service.publicAddress ? 1 : 0, countActiveTunnels(playitSnapshot)),
     connectedProvider: provider.name,
     tunnelStatus: service.status,
     exposureScope: service.exposureScope,
@@ -903,6 +906,7 @@ module.exports = {
   createRelayProviderState,
   buildRelayServices,
   applyRelayState,
+  countActiveTunnels,
   detectCloudflareProvider,
   detectTailscaleProvider,
   redactOutput,

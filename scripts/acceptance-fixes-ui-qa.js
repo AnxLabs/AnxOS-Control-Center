@@ -49,6 +49,15 @@
 //   A18 Home does not suggest "Install Docker" when Docker was never checked
 //   A19 alerts name a computer, not its ID; a backup's retention reason is a
 //       sentence; Rotate Token shows the device ID, not the client count
+// Found by the Build 219 RC7 acceptance in the installed app:
+//   A16 also: the Compatibility card and the status dot of the computer left go
+//       too, and the new computer's reply doesn't wait for the old one's
+//   A17 also: the old reading is gone as soon as the action ends, not only when
+//       the next reply arrives
+//   A20 Home reads the selected computer's containers after a switch and when it
+//       is opened, and counts none before
+//   A21 reading the server list doesn't grey out Start, Refresh or Create
+//       Server, and a list read before Start never puts "Stopped" back
 // Set ACCEPTANCE_QA_SHOTS=<dir> to keep screenshots. ANX_QA_APP_ROOT runs
 // these checks against another checkout (used to show they fail before the
 // fixes).
@@ -650,10 +659,14 @@ async function main() {
           selectNode(id);
           return {
             pill: document.querySelector("[data-agent-control-status]")?.textContent.trim(),
+            dot: document.querySelector(".agent-status-dot")?.dataset.agentState,
+            compatibility: document.querySelector("[data-agent-compatibility-card]")?.checkVisibility() ? document.querySelector("[data-agent-compatibility-card]").innerText.split("\n")[0] : "",
             fields: [...document.querySelectorAll("[data-agent-control-field]")].map((field) => field.textContent.trim()).filter((text) => text !== "Checking..."),
           };
         }, to);
         if (shown.pill !== "Checking" || shown.fields.length) problems.push(`${from} to ${to}: "${shown.pill}", ${shown.fields.slice(0, 4).join(" | ")}`);
+        if (shown.compatibility) problems.push(`${from} to ${to}: the Compatibility card still says "${shown.compatibility}"`);
+        if (shown.dot !== "offline") problems.push(`${from} to ${to}: the status dot is still "${shown.dot}"`);
         await waitFor(page, (id) => agentControlState?.selectedNodeId === id, to, `an Agent Control reply for ${to}`, 60000);
       };
       await visit("lab", "application-host");
@@ -661,6 +674,31 @@ async function main() {
       assert.deepStrictEqual(problems, [], "nothing is claimed before a reply for that computer");
       const settled = await page.evaluate(() => document.querySelector("[data-agent-control-status]")?.textContent.trim());
       assert.strictEqual(settled, "Connected", "and the reply for Lab is shown when it arrives");
+      // Lab's reply takes 12 s; this PC's must not wait behind it.
+      const waited = await page.evaluate(async () => {
+        while (agentControlRefreshInFlight) await new Promise((resolve) => setTimeout(resolve, 20));
+        const real = getDesktopApiState;
+        let asked = null;
+        let started = performance.now();
+        window.getDesktopApiState = () => {
+          const state = real();
+          const list = async (payload) => {
+            if (payload?.nodeId === "application-host") asked ??= Math.round(performance.now() - started);
+            if (payload?.nodeId === "lab") await new Promise((resolve) => setTimeout(resolve, 12000));
+            return state.api.agentControl.list(payload);
+          };
+          return { ...state, api: { ...state.api, agentControl: { ...state.api.agentControl, list } } };
+        };
+        try {
+          refreshAgentControl();
+          started = performance.now();
+          selectNode("application-host");
+          while ((agentControlState?.selectedNodeId !== "application-host" || performance.now() - started < 13000) && performance.now() - started < 60000) await new Promise((resolve) => setTimeout(resolve, 50));
+          return { asked, after: agentControlState?.selectedNodeId };
+        } finally { window.getDesktopApiState = real; }
+      });
+      assert.ok(waited.asked !== null && waited.asked < 8000, `this PC's Agent is asked without waiting for Lab's reply (asked after ${waited.asked} ms)`);
+      assert.strictEqual(waited.after, "application-host", "and Lab's late reply is ignored");
       console.log("PASS A16 Agent Control waits for a reply about the new computer");
     });
 
@@ -719,14 +757,22 @@ async function main() {
         agentControlLastRuntimeSnapshot = { owner: local.nodeId || local.targetType || "local-agent", runtime: { ...local.runtime, connected: true, reachable: true, serviceState: "running", latencyMs: 15, uptimeSeconds: 120 }, timestamp: Date.now() };
         refreshAgentControl();
         const before = new Set(document.querySelectorAll(".app-modal-backdrop"));
+        const finished = agentControlActionsFinished;
         const done = runAgentControlAction("stop", { target: "local" });
         await new Promise((resolve) => setTimeout(resolve, 400));
         const dialog = [...document.querySelectorAll(".app-modal-backdrop")].find((entry) => !before.has(entry));
         [...dialog.querySelectorAll("button")].find((button) => button.textContent.trim() === "Continue").click();
-        await done;
         const read = (name) => document.querySelector(`[data-agent-control-field="${name}"]`)?.textContent.trim();
-        return { process: read("pid"), latency: read("latency") };
+        // The next reply is seconds away when the action ends.
+        while (agentControlActionsFinished === finished) await new Promise((resolve) => setTimeout(resolve, 5));
+        // Other parts of the app redraw the page in the meantime.
+        refreshAgentControlEligibility();
+        const ended = { process: read("pid"), latency: read("latency"), pill: document.querySelector("[data-agent-control-status]")?.textContent.trim() };
+        await done;
+        return { ended, process: read("pid"), latency: read("latency") };
       });
+      assert.deepStrictEqual(after.ended, { process: "Checking...", latency: "Checking...", pill: "Checking" }, "nothing from before the stop is shown while the next reply is on its way");
+      delete after.ended;
       assert.deepStrictEqual(await app.evaluate(() => globalThis.__qaAgentCalls), ["stop"]);
       assert.deepStrictEqual(after, { process: "Stopped", latency: "Unavailable" }, "a stopped Agent is not shown as running");
       console.log("PASS A17 Restart and Rotate Token ask first; a stopped Agent reads Stopped");
@@ -769,10 +815,91 @@ async function main() {
       console.log("PASS A19 alerts, retention and Rotate Token say what they mean");
     });
 
+    await check("A20", async () => {
+      await app.evaluate(({ ipcMain }) => {
+        ipcMain.removeHandler("docker:getSnapshot");
+        ipcMain.handle("docker:getSnapshot", async () => {
+          await new Promise((resolve) => setTimeout(resolve, 1500));
+          return { installed: true, daemonRunning: true, containers: [{ id: "a", name: "a", state: "running" }], summary: { runningContainers: 20, stoppedContainers: 3, totalContainers: 23, images: 78, volumes: 13 } };
+        });
+      });
+      const tile = () => page.evaluate(() => ({ count: document.querySelector('[data-field="dockerSummaryContainers"]').textContent.trim(), status: document.querySelector('[data-field="dockerSummaryStatus"]').textContent.trim() }));
+      await page.evaluate(async () => { await selectNode("application-host"); window.showPage("dashboard"); await selectNode("lab"); });
+      const before = await page.evaluate(() => {
+        // Docker was not read for this computer, the server list was.
+        const saved = [latestDockerSnapshot, dockerWorkspaceState];
+        latestDockerSnapshot = null; dockerWorkspaceState = null;
+        latestInstancesSnapshotNodeId = getSelectedNodeId();
+        latestInstancesSnapshot = { instances: [{ id: "one", state: "Stopped" }] };
+        const detail = getFriendlyDashboardState().services.detail;
+        [latestDockerSnapshot, dockerWorkspaceState] = saved;
+        return detail;
+      });
+      assert.ok(!/container/.test(before), `no containers are counted before Docker was read ("${before}")`);
+      await waitFor(page, () => document.querySelector('[data-field="dockerSummaryContainers"]').textContent.trim() === "20 / 23", null, "Home to read Docker after a switch", 15000);
+      // Switched on another page, then Home opened.
+      await page.evaluate(async () => { window.showPage("settings"); await selectNode("application-host"); await selectNode("lab"); window.showPage("dashboard"); });
+      await waitFor(page, () => document.querySelector('[data-field="dockerSummaryContainers"]').textContent.trim() === "20 / 23", null, "Home to read Docker when it is opened", 15000);
+      const after = await tile();
+      assert.ok(!/Switching/.test(after.status), `no switch message is left over ("${after.status}")`);
+      console.log("PASS A20 Home shows the selected computer's containers, or none");
+    });
+
+    await check("A21", async () => {
+      await page.evaluate(async () => { await selectNode("lab"); window.showPage("instances"); });
+      await waitFor(page, () => !instancesRequestInFlight && getInstances().length > 0, null, "Lab's servers", 60000);
+      const listed = await page.evaluate(() => {
+        stopInstancesPagePolling();
+        return JSON.parse(JSON.stringify(latestInstancesSnapshot));
+      });
+      const server = { id: "qa-slow-list", displayName: "Slow list", type: "custom", game: "Custom", state: "Stopped", command: "node", args: ["server.js"], ports: [] };
+      await app.evaluate(({ ipcMain }, { listed: base, server: entry }) => {
+        const qa = globalThis.__qaList = { state: "Stopped", delayNext: 0 };
+        ipcMain.removeHandler("instances:list");
+        ipcMain.handle("instances:list", async () => {
+          const state = qa.state;
+          const delay = qa.delayNext;
+          qa.delayNext = 0;
+          if (delay) await new Promise((resolve) => setTimeout(resolve, delay));
+          return { ...base, instances: [{ ...entry, state }] };
+        });
+        ipcMain.removeHandler("instances:start");
+        ipcMain.handle("instances:start", () => { qa.state = "Running"; return { ...entry, state: "Running" }; });
+      }, { listed, server });
+      await page.evaluate(() => refreshInstances());
+      await waitFor(page, () => Boolean(document.querySelector('tr[data-instance-id="qa-slow-list"] [data-instance-row-action="start"]')), null, "the test server's row");
+      const usable = () => page.evaluate(() => ({
+        reading: instancesRequestInFlight,
+        start: !document.querySelector('tr[data-instance-id="qa-slow-list"] [data-instance-row-action="start"]').disabled,
+        create: !document.querySelector('[data-instance-action="create"]').disabled,
+        refresh: [...document.querySelectorAll('[data-instance-action="refresh"]')].every((button) => !button.disabled),
+      }));
+      // The read made when the page opens, then one made by the page's own poll.
+      for (const background of [false, true]) {
+        await app.evaluate(() => { globalThis.__qaList.delayNext = 6000; });
+        await page.evaluate((value) => { refreshInstances({ background: value }); }, background);
+        const shown = await usable();
+        assert.deepStrictEqual({ reading: shown.reading, start: shown.start, create: shown.create }, { reading: true, start: true, create: true }, `Start and Create Server stay usable during ${background ? "a background" : "the page's"} read`);
+        if (background) assert.strictEqual(shown.refresh, true, "Refresh does too");
+        else await waitFor(page, () => !instancesRequestInFlight, null, "the page's read to end");
+      }
+      // Start while that list, read before it, is still on its way.
+      await page.locator('tr[data-instance-id="qa-slow-list"] [data-instance-row-action="start"]').click();
+      await waitFor(page, () => !instanceActionRequestInFlight && findInstance("qa-slow-list")?.state === "Running", null, "the server to read Running", 5000);
+      const states = await page.evaluate(async () => {
+        const seen = new Set();
+        const end = performance.now() + 7000;
+        while (performance.now() < end) { seen.add(findInstance("qa-slow-list")?.state); await new Promise((resolve) => setTimeout(resolve, 50)); }
+        return { seen: [...seen], reading: instancesRequestInFlight, loading: document.querySelector('[data-page="instances"]').getAttribute("aria-busy") };
+      });
+      assert.deepStrictEqual(states, { seen: ["Running"], reading: false, loading: "false" }, "the older list never puts Stopped back");
+      console.log("PASS A21 servers can be started while the list is being read");
+    });
+
     const unexpected = errors.filter((message) => !/ResizeObserver loop/.test(message));
     if (unexpected.length) failures.push(`renderer errors: ${unexpected.join(" | ")}`);
     if (failures.length) throw new Error(`${failures.length} check(s) failed:\n  ${failures.join("\n  ")}`);
-    console.log(`Acceptance fixes UI QA: ${only.size || 19} checks passed. Screenshots: ${shotsDir}`);
+    console.log(`Acceptance fixes UI QA: ${only.size || 21} checks passed. Screenshots: ${shotsDir}`);
   } finally {
     await Promise.race([app.close().catch(() => {}), new Promise((resolve) => setTimeout(resolve, 15000))]);
     await agent.stop().catch(() => {});

@@ -20,6 +20,8 @@
 //      for this installation's running Agent, and cached between polls
 //   S7 a task that isn't running, which Task Scheduler calls "Ready", is a
 //      stopped Agent, not an "Unknown" one
+//   S8 the CPU beside a running Local Agent is measured (it always read
+//      "Unavailable"), and one that is down has none
 // Windows is faked and every child_process call is replaced before the module
 // loads, so nothing on this machine is inspected, started or stopped.
 // Run: node scripts/agent-control-foreign-task-stop-smoke.js
@@ -248,6 +250,13 @@ const endCalls = () => calls.filter((call) => call[0] === "schtasks.exe" && call
       assert.strictEqual(healthRequests[0].authorization, null, "the build is read without sending a credential");
       await control.getStatus({ skipProbe: true });
       assert.strictEqual(healthRequests.length, 1, "the build is cached between polls");
+      // S8, while this fake Agent answers. A busy moment first: a CPU needs time
+      // between two readings.
+      const busyUntil = Date.now() + 1000;
+      while (Date.now() < busyUntil) { /* work */ }
+      const measured = await control.getStatus();
+      assert.ok(measured.runtime.cpu.usagePercent > 0 && measured.runtime.cpu.usagePercent <= 100, `the CPU is measured (${measured.runtime.cpu.usagePercent})`);
+      healthRequests.length = 1;
       taskExecutable = "C:\\Program Files\\AnxOS Control Center\\AnxOS Control Center.exe";
       skipped = await control.getStatus({ skipProbe: true });
       assert.strictEqual(skipped.agentArtifactVersion, null, "another installation's Agent task is not read as this installation's build");
@@ -264,7 +273,9 @@ const endCalls = () => calls.filter((call) => call[0] === "schtasks.exe" && call
     assert.strictEqual(ready.service.state, "ready", "this installation's healthy task, not running");
     assert.strictEqual(ready.runtime.serviceState, "stopped");
     console.log("PASS S7 a task that isn't running reads as a stopped Agent");
-    console.log("Agent Control foreign task stop smoke passed (7 checks).");
+    assert.strictEqual(ready.runtime.cpu.usagePercent, null, "an Agent that is down has no CPU reading");
+    console.log("PASS S8 the CPU beside a running Local Agent is measured");
+    console.log("Agent Control foreign task stop smoke passed (8 checks).");
   } finally {
     Object.defineProperty(process, "platform", platformDescriptor);
     fs.rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });

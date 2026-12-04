@@ -35,6 +35,9 @@ const {
 } = require("./localAgentPairingService");
 const { LINUX_AGENT_UNIT_NAME, runLinuxAgentSelfUpdate } = require("../shared/linuxAgentSelfUpdate");
 const { requestAgentStop } = require("../shared/agentStopRequest");
+// The PC's CPU, like the memory beside it. It needs two readings, so the first one
+// covers the time since the app started.
+const sampleLocalCpu = require("../shared/metricsSampler").createCpuSampler();
 
 const SERVICE_NAME = WINDOWS_AGENT_TASK_NAME;
 const LOCAL_AGENT_DISPLAY_NAME = "This PC";
@@ -2313,7 +2316,8 @@ async function getStatus(_options = {}) {
     cpu: {
       model: os.cpus()[0]?.model || null,
       cores: os.cpus().length,
-      usagePercent: null,
+      // An Agent that is down measures nothing.
+      usagePercent: health?.ok ? sampleLocalCpu().usagePercent : null,
     },
     memory: {
       used: localMemoryUsed,

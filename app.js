@@ -605,6 +605,10 @@ let agentControlState = null;
 let agentControlBusy = false;
 let agentControlRefreshInFlight = false;
 let agentControlRefreshSettled = Promise.resolve();
+let agentControlRefreshContext = null;
+// An action on the selected Agent ended, and the reply that shows its effect is
+// still to come. Anything that redraws the page until then draws "Checking...".
+let agentControlAwaitingReply = false;
 // Counts finished actions, so a reply read before one is never shown after it.
 let agentControlActionsFinished = 0;
 let agentControlPollTimer = null;
@@ -894,8 +898,11 @@ let latestPlayitAccount = null;
 let playitLinkSession = null;
 let playitLinkPollTimer = null;
 let dockerRequestInFlight = false;
+let dockerRequestNotifies = false;
 let dockerActionRequestInFlight = false;
 let instancesRequestInFlight = false;
+let instancesRequestInBackground = false;
+let instancesRequestSerial = 0;
 let instanceActionRequestInFlight = false;
 let instanceLogsRequestInFlight = false;
 let filesRequestInFlight = false;
@@ -2240,7 +2247,10 @@ function getFriendlyDashboardState() {
   const instances = getInstances();
   const instancesLoaded = isInstancesSnapshotCurrentForSelectedNode();
   const runningInstances = instances.filter(isInstanceRunning);
-  const runningContainers = Number(latestDockerSnapshot?.summary?.runningContainers || 0);
+  // Null until Docker was read for this computer: "0 containers" is a count.
+  const runningContainers = dockerWorkspaceState?.countsAvailable && Number.isFinite(latestDockerSnapshot?.summary?.runningContainers)
+    ? latestDockerSnapshot.summary.runningContainers
+    : null;
   const hasSystemSnapshot = Boolean(latestSystemSnapshot && latestSystemSnapshotNodeId === nodeId);
   const nodeHealth = getSharedNodeHealthModel(selectedNode);
   const agentSummary = getOnboardingAgentSummary();
@@ -2290,7 +2300,7 @@ function getFriendlyDashboardState() {
     : instances.length || runningContainers
     ? {
       status: runningInstances.length || runningContainers ? "Running" : "Ready",
-      detail: `${runningInstances.length} servers and ${runningContainers} containers running.`,
+      detail: `${runningInstances.length} server${runningInstances.length === 1 ? "" : "s"}${runningContainers === null ? "" : ` and ${runningContainers} container${runningContainers === 1 ? "" : "s"}`} running.`,
     }
     : {
       status: "Setup needed",
@@ -4997,6 +5007,12 @@ function showPage(pageName) {
     refreshAmpDashboard();
   }
 
+  // Home shows this computer's containers, which no poll reads while the Docker
+  // page is closed. Startup reads them itself.
+  if (safePageName === "dashboard" && setupDetectionResolved && !isAppLockedForBackgroundWork()) {
+    refreshDockerStatus({ notify: false });
+  }
+
   if (safePageName === "playit") {
     refreshPlayitStatus();
   }
@@ -6005,22 +6021,32 @@ function blockIncompatibleAgentAction(action, target = getAgentControlOverviewTa
   return true;
 }
 
+// Nothing on the page describes the selected computer's Agent as it is now: another
+// computer was selected, or an action just changed it. Every claim goes, not only
+// the fields, until a reply for it arrives.
+function renderAgentControlChecking() {
+  const name = getSelectedNode()?.displayName || "this computer";
+  setAgentControlStatusPill("Checking");
+  if (agentStatusDot) agentStatusDot.dataset.agentState = "offline";
+  if (agentControlMessage) agentControlMessage.textContent = `Checking ${name}...`;
+  [...agentControlFields, ...agentLifecycleFields].forEach((field) => { field.textContent = "Checking..."; });
+  const compatibility = document.querySelector("[data-agent-compatibility-card]");
+  if (compatibility) {
+    compatibility.dataset.compatibilityVisible = "false";
+    compatibility.hidden = true;
+  }
+}
+
 function renderAgentControlState(payload = agentControlState) {
   const local = getAgentControlOverviewTarget(payload);
-  if (!local) {
+  if (!local || agentControlAwaitingReply) {
     // Nothing loaded for this computer yet: the action buttons must not look
     // usable (their HTML default) when they have no target to act on.
     agentControlButtons.forEach((button) => {
       button.disabled = true;
       button.title = "Agent Control is still loading this computer.";
     });
-    if (payload) {
-      // The fields still describe the computer selected before.
-      const name = getSelectedNode()?.displayName || "this computer";
-      setAgentControlStatusPill("Checking");
-      if (agentControlMessage) agentControlMessage.textContent = `Checking ${name}...`;
-      [...agentControlFields, ...agentLifecycleFields].forEach((field) => { field.textContent = "Checking..."; });
-    }
+    if (payload) renderAgentControlChecking();
     return;
   }
   agentControlState = payload;
@@ -7462,7 +7488,9 @@ async function refreshAgentControl({ includeConfig = false } = {}) {
     setAgentControlStatusPill("Unavailable");
     return;
   }
-  if (agentControlBusy || agentControlRefreshInFlight) return;
+  // A reply still under way for the computer selected before is dropped when it
+  // arrives; waiting for it left a switch on "Checking..." for as long as it took.
+  if (agentControlBusy || (agentControlRefreshInFlight && isNodeRequestCurrent(agentControlRefreshContext))) return;
   if (isAuthRecoveryLocked()) {
     if (agentControlMessage) agentControlMessage.textContent = "Unlock AnxHost to manage Agent connections.";
     setAgentControlStatusPill("Unavailable");
@@ -7473,11 +7501,13 @@ async function refreshAgentControl({ includeConfig = false } = {}) {
   agentControlRefreshSettled = new Promise((resolve) => { settle = resolve; });
   const actionsFinished = agentControlActionsFinished;
   const requestContext = getNodeRequestContext("agent-control");
+  agentControlRefreshContext = requestContext;
   try {
     const payload = await api.list(getNodeScopedPayload(requestContext));
     if (!isNodeRequestCurrent(requestContext) || actionsFinished !== agentControlActionsFinished) {
       return;
     }
+    agentControlAwaitingReply = false;
     applyCanonicalNodeStateSnapshot(payload?.nodeState, requestContext);
     renderAgentControlState(payload);
     if (includeConfig && isOwnerWorkspaceAuthorized()) {
@@ -7485,10 +7515,12 @@ async function refreshAgentControl({ includeConfig = false } = {}) {
     }
     await refreshAgentLogs();
   } catch (error) {
+    if (agentControlRefreshContext !== requestContext || !isNodeRequestCurrent(requestContext)) return;
+    agentControlAwaitingReply = false;
     if (agentControlMessage) agentControlMessage.textContent = normalizeIpcErrorMessage(error, "Agent Control unavailable.");
     setAgentControlStatusPill("Unavailable");
   } finally {
-    agentControlRefreshInFlight = false;
+    if (agentControlRefreshContext === requestContext) agentControlRefreshInFlight = false;
     settle();
   }
 }
@@ -7852,7 +7884,14 @@ async function runAgentControlAction(action, { target = "selected" } = {}) {
     else if (typeof api[action] === "function") await api[action]();
     // The Agent was stopped or replaced on purpose: what it last reported is over,
     // not a brief interruption to bridge.
-    if (["stop", "restart", "forceRestart", "rotateToken"].includes(action)) agentControlLastRuntimeSnapshot = null;
+    if (["stop", "restart", "forceRestart", "rotateToken", "start"].includes(action)) {
+      if (action !== "start") agentControlLastRuntimeSnapshot = null;
+      const shown = getAgentControlOverviewTarget();
+      if (shown && isAgentTargetLocal(shown) === isLocalActionTarget) {
+        agentControlAwaitingReply = true;
+        renderAgentControlState();
+      }
+    }
     finishOperation(operationId, true, "Agent operation completed.");
     showToast("Agent operation completed.", "success");
   } catch (error) { const message = normalizeIpcErrorMessage(error, "Agent operation failed."); finishOperation(operationId, false, message); if (action === "installLocalAgent") { if (agentLocalInstallerStatus) { agentLocalInstallerStatus.textContent = "Needs attention"; agentLocalInstallerStatus.className = "status-pill status-pill--warning"; } if (Array.isArray(error?.steps)) renderLocalAgentInstallerSteps(error.steps); } showToast(message, "error"); if (agentControlMessage) agentControlMessage.textContent = message; }
@@ -17089,23 +17128,27 @@ async function verifyJavaJarBeforeLaunch(instance, context = getNodeRequestConte
   }
 }
 
-// Row power actions are blocked while the list is being read, an action runs,
-// or the computer is switching. updateInstanceActionButtons() applies it to the
-// live rows and the row builder applies it to new cells: when only the builder
-// ignored it, every poll rebuilt every row's Actions cell (217-A: about 2,200
-// DOM nodes per 30 s and 74-113 ms long tasks with 150 servers).
+// Row power actions are blocked while an action runs or the computer is
+// switching. updateInstanceActionButtons() applies it to the live rows and the
+// row builder applies it to new cells: when only the builder ignored it, every
+// poll rebuilt every row's Actions cell (217-A: about 2,200 DOM nodes per 30 s
+// and 74-113 ms long tasks with 150 servers).
+// Reading the list doesn't block them: the page reads it every 5 seconds, and
+// Start, Refresh and Create Server greyed out and lost a click each time, for as
+// long as the computer took to answer. refreshInstances() drops a list that an
+// action's own read has replaced.
 function isInstanceRowActionBlocked() {
-  return isNodeSwitching() || instancesRequestInFlight || instanceActionRequestInFlight || !getDesktopApiState().hasInstances;
+  return isNodeSwitching() || instanceActionRequestInFlight || !getDesktopApiState().hasInstances;
 }
 
 function updateInstanceActionButtons() {
   const desktopApiState = getDesktopApiState();
   const selectedInstance = findInstance();
-  const busy = isNodeSwitching() || instancesRequestInFlight || instanceActionRequestInFlight;
+  const busy = isNodeSwitching() || instanceActionRequestInFlight;
   const hasInstancesBridge = desktopApiState.hasInstances;
 
   instancesRefreshButtons.forEach((button) => {
-    button.disabled = instancesRequestInFlight || instanceActionRequestInFlight || !hasInstancesBridge;
+    button.disabled = (instancesRequestInFlight && !instancesRequestInBackground) || instanceActionRequestInFlight || !hasInstancesBridge;
   });
 
   if (instancesCreateToggleButton) {
@@ -25296,7 +25339,11 @@ function getMarketplaceDownloadRecovery(download = {}) {
 }
 
 async function refreshInstances(options = {}) {
-  if (instancesRequestInFlight) {
+  // One read at a time, except that a list asked for by the user or by an action
+  // replaces one that may have been read before it. The older reply is then no
+  // longer current and is dropped.
+  const replacesRead = !options.background && (instancesRequestInBackground || instanceActionRequestInFlight);
+  if (instancesRequestInFlight && !replacesRead) {
     return getInstances();
   }
 
@@ -25307,12 +25354,13 @@ async function refreshInstances(options = {}) {
     return getInstances();
   }
 
-  instancesRequestInFlight = true;
   const requestContext = getNodeRequestContext("instances");
   if (shouldBackOffAgentPolling("instances", requestContext)) {
-    instancesRequestInFlight = false;
     return getInstances();
   }
+  instancesRequestInFlight = true;
+  instancesRequestInBackground = options.background === true;
+  const requestSerial = ++instancesRequestSerial;
   // A background poll that already has a list on screen updates it in place: no
   // loading overlay or busy state, which would make the page appear to reload.
   const showLoading = !(options.background && latestInstancesSnapshot);
@@ -25344,8 +25392,10 @@ async function refreshInstances(options = {}) {
       renderInstancesUnavailable(`Instance request failed: ${getAgentErrorMessage(error)}`);
     }
   } finally {
-    if (isNodeRequestCurrent(requestContext)) {
+    if (requestSerial === instancesRequestSerial) {
       instancesRequestInFlight = false;
+      instancesRequestInBackground = false;
+      if (showLoading) setInstancesLoading(false);
       updateInstanceActionButtons();
     }
   }
@@ -25802,7 +25852,7 @@ async function openWorkloadTransfer(selectedInstance = findInstance()) {
     showToast("Select an instance before transferring a workload.", "warning");
     return;
   }
-  if (workloadTransferInFlight || instanceActionRequestInFlight || instancesRequestInFlight) return;
+  if (workloadTransferInFlight || instanceActionRequestInFlight) return;
   if (blockProtectedAction("Unlock AnxHost to transfer workloads between nodes.")) return;
   if (securityState?.localOwnerAuthenticated !== true) {
     showToast("Unlock AnxHost to transfer workloads between nodes.", "warning");
@@ -33484,10 +33534,14 @@ function logDockerDiagnostic(stage, level = "info", details = {}) {
   }).catch(() => {});
 }
 
-async function refreshDockerStatus() {
+// notify: false for a read nobody asked about Docker for (Home). One that did ask
+// while it runs still gets its answer.
+async function refreshDockerStatus({ notify = true } = {}) {
   if (dockerRequestInFlight) {
+    dockerRequestNotifies = dockerRequestNotifies || notify;
     return;
   }
+  dockerRequestNotifies = notify;
 
   const desktopApiState = getDesktopApiState();
 
@@ -33511,7 +33565,7 @@ async function refreshDockerStatus() {
       message: fastFailure.message,
       errorCode: fastFailure.code,
     });
-    notifyDockerFailure(dockerWorkspaceState);
+    if (dockerRequestNotifies) notifyDockerFailure(dockerWorkspaceState);
     updateDockerActionButtons();
     return;
   }
@@ -33562,7 +33616,7 @@ async function refreshDockerStatus() {
       message: error?.message || "Docker snapshot failed.",
       errorCode: error?.code || error?.errorCode || null,
     });
-    notifyDockerFailure(dockerWorkspaceState);
+    if (dockerRequestNotifies) notifyDockerFailure(dockerWorkspaceState);
   } finally {
     // Always release the in-flight flag, even for stale/discarded responses, or Docker
     // refreshes deadlock permanently after the node context changes mid-request.
@@ -39839,6 +39893,7 @@ function resetNodeScopedRendererState(message = "Loading selected node...") {
   dockerInspectRequestInFlight = false;
   dockerRequestSerial += 1;
   instancesRequestInFlight = false;
+  instancesRequestInBackground = false;
   instanceLogsRequestInFlight = false;
   backupRequestInFlight = false;
   dependencyRequestSerial += 1;
@@ -39963,6 +40018,7 @@ async function reloadActiveNodeData(context = getNodeRequestContext("reload-node
       refreshAmpDashboard({ force: true }),
       refreshPlayitStatus(),
       refreshInstances({ refreshMetrics: true }),
+      refreshDockerStatus({ notify: false }),
     );
   }
   if (["amp", "minecraft"].includes(activePageName)) {

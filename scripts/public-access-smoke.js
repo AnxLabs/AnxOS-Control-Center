@@ -414,6 +414,16 @@ async function assertDetectionCases() {
   }, { nodeId: "anxlab", platform: "linux", checkedAt: "2026-07-13T00:00:00.000Z" });
   assert.strictEqual(normalized.providers[0].nodeId, "anxlab", "Snapshot context should prevent stale node data from leaking into provider rows.");
   assert.strictEqual(normalized.services[0].nodeId, "anxlab", "Service context should be tied to the active node.");
+
+  // Build 219 RC7 acceptance: a Build 218 Agent lists two tunnels and reports
+  // activeTunnels: 1, so Home and Sharing said "1 active".
+  const olderAgent = publicAccess._test.normalizeSnapshotContext({
+    activeTunnels: 1,
+    playit: { installed: true, running: true, tunnels: [{ id: "a", publicAddress: "a.gl.at.ply.gg:1" }, { id: "b", publicAddress: "b.gl.at.ply.gg:2" }, { id: "pending" }] },
+  }, { nodeId: "anxlab", platform: "linux" });
+  assert.strictEqual(olderAgent.activeTunnels, 2, "Tunnels are counted from the list an older Agent sends, not from its count.");
+  assert.strictEqual(publicAccess._test.normalizeSnapshotContext({ activeTunnels: 1 }, {}).activeTunnels, 1, "An Agent that lists no tunnels keeps its count.");
+  assert.strictEqual(publicAccess._test.normalizeSnapshotContext({}, {}).activeTunnels, 0, "No tunnels and no count is 0.");
 }
 
 assert(sharedDetectionSource.includes('execFile(command, args') === false, "Shared detection should receive a command runner instead of executing directly.");
