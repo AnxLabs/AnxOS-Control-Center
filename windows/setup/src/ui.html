@@ -234,7 +234,7 @@ function options() {
 const STEPS = [
   ["verify", "Checked the installer's signature"],
   // Say what happened: a fresh install has no Helper to stop.
-  ["stop-helper", STATE.helperState ? "Stopped the Helper (servers saved and stopped)" : "Checked for a running Helper"],
+  ["stop-helper", STATE.helperState === "Running" ? "Stopping the Helper" : "Checked for a running Helper"],
   ["close", installed ? "Closed the app and removed the old program files" : "Prepared the install"],
   ["copy", "Copying program files"],
   ["register", "Registered the app and its shortcuts"],
@@ -259,7 +259,7 @@ function setStep(id) {
     if (sid === id) { li.className = "run"; passed = false; }
     else li.className = passed ? "done" : "";
   });
-  const labels = { verify: "Checking the installer", "stop-helper": STATE.helperState ? "Stopping the Helper" : "Checking for a running Helper", close: installed ? "Closing the app and removing the old program files" : "Preparing", copy: "Copying program files", register: "Registering the app and its shortcuts", helper: "Setting up the AnxHost Helper. Windows may ask for approval." };
+  const labels = { verify: "Checking the installer", "stop-helper": STATE.helperState === "Running" ? "Stopping the Helper. A server can take up to a minute to save." : "Checking for a running Helper", close: installed ? "Closing the app and removing the old program files" : "Preparing", copy: "Copying program files", register: "Registering the app and its shortcuts", helper: "Setting up the AnxHost Helper. Windows may ask for approval." };
   $("pmeta").textContent = labels[id] || "";
   $("ppct").textContent = "";
   const bar = $("pbar");
@@ -274,6 +274,17 @@ function setValue(fraction) {
   $("pfill").style.width = `${pct}%`;
   $("ppct").textContent = `${pct}%`;
   $("pbar").setAttribute("aria-valuenow", String(pct));
+}
+
+// The list only says what the Helper stop really did. An Agent from before Build
+// 219 can't be asked to stop, so its servers end without saving.
+function helperStopText({ how, servers = 0, failed = 0 }) {
+  if (how === "graceful") {
+    if (!servers) return "Stopped the Helper (no servers were running)";
+    const count = `${servers} server${servers === 1 ? "" : "s"}`;
+    return failed ? `Stopped the Helper (${failed} of ${count} could not be stopped normally)` : `Stopped the Helper and ${count}, after asking ${servers === 1 ? "it" : "them"} to save`;
+  }
+  return how === "ended" ? "Stopped the Helper" : "The Helper wasn't stopped first; the installer closes it";
 }
 
 const actions = {
@@ -328,12 +339,17 @@ window.setup = {
     const l = $("log");
     if (l) { l.textContent = ui.log.join("\n"); l.scrollTop = l.scrollHeight; }
   },
+  helperStopped: (stop) => {
+    const li = $("st-stop-helper");
+    if (li) li.lastChild.textContent = helperStopText(stop);
+  },
   target: ({ target, freeBytes }) => { ui.target = target; ui.freeBytes = freeBytes; options(); },
-  closeApps: ({ processes, helperState }) => {
+  closeApps: ({ processes, helperState, savesServers }) => {
     ui.busy = false;
     show("close", `${hero()}<div class="main">${steps(2)}
       <h1>Close the app to continue</h1>
-      <p class="lead">${processes} program${processes === 1 ? " is" : "s are"} running from the install folder. Setup closes them safely: ${helperState === "Running" ? "the Helper is stopped first, so running servers save and stop. Servers set to start automatically start again afterwards." : "nothing is closed until you select Close and continue."}</p>
+      <p class="lead">${processes} program${processes === 1 ? " is" : "s are"} running from the install folder. Nothing is closed until you select Close and continue.${helperState === "Running" && savesServers ? " The Helper is stopped first: it asks running servers to save and stop. Servers set to start automatically start again afterwards." : ""}</p>
+      ${helperState === "Running" && !savesServers ? '<div class="note warn"><span>⚠</span><span><b>Is a server running on this PC?</b> The installed version can\'t save servers when Setup closes it. Select Cancel, stop the server in the app, then run Setup again. Servers on other computers are not affected.</span></div>' : ""}
       <div class="spacer"></div>
       <div class="actions"><span class="grow"></span><button class="btn ghost" data-cmd="close">Cancel</button><button class="btn primary" data-primary data-cmd="proceed">Close and continue</button></div></div>`);
   },
@@ -344,7 +360,7 @@ window.setup = {
     const title = { fresh: "AnxHost Control Center is ready", anxos: "Welcome to <span class=\"accent\">AnxHost</span>", update: "AnxHost Control Center is up to date", repair: "AnxHost Control Center is repaired", newer: "AnxHost Control Center is installed" }[mode];
     const lead = { fresh: "Open the app to create your first server or connect another computer.", anxos: "AnxOS Control Center is now AnxHost Control Center. Your servers, computers and settings are all still there.", update: `Updated to Build ${esc(B)}. Your servers, settings and computers are as you left them.`, repair: "Its program files were reinstalled. Your servers, settings and computers were not changed.", newer: `Build ${esc(B)} is installed.` }[mode];
     const attention = exitCode === 3 || (helper && helper !== "0" && helper !== "skipped")
-      ? `<div class="note warn" style="text-align:left;max-width:540px"><span>⚠</span><span>${helper === "1223" ? "Administrator approval was not given, so the AnxHost Helper was not set up." : "The AnxHost Helper could not be confirmed started."} The app works; to finish, open it and select <b>Restore AnxHost Helper</b> in its notification, or run Setup again.</span></div>` : "";
+      ? `<div class="note warn" style="text-align:left;max-width:540px"><span>⚠</span><span>${helper === "1223" ? `Administrator approval was not given, so the AnxHost Helper was not ${helperState ? "started" : "set up"}.` : "The AnxHost Helper could not be confirmed started."} The app works; to finish, open it and select <b>Restore AnxHost Helper</b> in its notification, or run Setup again.</span></div>` : "";
     show("done", `<div class="center"><div class="glow"></div><img class="mark" alt="" src="${MARK}">
       <h1>${title}</h1><p class="lead">${lead}</p>
       <div class="ver">Build ${esc(B)}${helperLine ? ` · ${helperLine}` : ""}</div>${attention}

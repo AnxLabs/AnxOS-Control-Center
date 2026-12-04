@@ -10,7 +10,9 @@
 // windows/setup/src/ui.html (as ui.rs fills it, with a stub native bridge) in
 // a hidden 820x520 window and drives each screen through its own functions.
 // For each screen: nothing wider than the window, every button inside the
-// window, and no scrolling needed.
+// window, and no scrolling needed. It also checks what Setup says about the
+// Helper and its servers (Build 219 RC5 said "servers saved and stopped"
+// whatever had happened).
 
 const fs = require("fs");
 const os = require("os");
@@ -62,11 +64,30 @@ const CHECKS = String.raw`(async (mode) => {
     actions.helper(); await wait(100);
   }
   actions.back(); await wait(150);
-  setup.closeApps({ processes: 3, helperState: "Running" }); await wait(250); res.push(check("close apps"));
-  progress(); setStep("copy"); setup.copy({ fraction: 0.42, bytes: 540 * 1048576 });
+  const says = (name, text, wanted, unwanted) => res.push({ name: mode + " " + name, problems: [
+    ...(wanted.test(text) ? [] : ["does not say " + wanted + ": " + text]),
+    ...(unwanted && unwanted.test(text) ? ["says " + unwanted + ": " + text] : []),
+  ] });
+  const shown = () => document.querySelector(".screen.show").textContent;
+  setup.closeApps({ processes: 3, helperState: "Running", savesServers: false }); await wait(250); res.push(check("close apps, older Helper"));
+  says("close apps, older Helper", shown(), /can't save servers when Setup closes it/, /asks running servers to save/);
+  setup.closeApps({ processes: 3, helperState: "Running", savesServers: true }); await wait(250); res.push(check("close apps"));
+  says("close apps", shown(), /asks running servers to save and stop/, /can't save servers/);
+  progress(); setStep("stop-helper");
+  const step = () => document.getElementById("st-stop-helper").textContent;
+  says("stop step while it runs", step(), mode === "anxos" ? /^Stopping the Helper$/ : /^Checked for a running Helper$/, /saved/);
+  setup.helperStopped({ how: "graceful", servers: 2, failed: 0 }); says("stopped with servers", step(), /and 2 servers, after asking them to save/);
+  setup.helperStopped({ how: "graceful", servers: 0, failed: 0 }); says("stopped without servers", step(), /no servers were running/);
+  setup.helperStopped({ how: "graceful", servers: 2, failed: 1 }); says("a server would not stop", step(), /1 of 2 servers could not be stopped normally/);
+  setup.helperStopped({ how: "ended" }); says("ended", step(), /^Stopped the Helper$/);
+  setup.helperStopped({ how: "refused" }); says("prompt not answered", step(), /wasn't stopped first/); res.push(check("prompt not answered"));
+  setStep("copy"); setup.copy({ fraction: 0.42, bytes: 540 * 1048576 });
   for (let i = 0; i < 30; i++) setup.log("engine: a long technical log line that fills the details panel " + i);
   actions.log(); await wait(250); res.push(check("progress with details"));
   setup.done({ helper: "1223", exitCode: 3, helperState: null }); await wait(250); res.push(check("done, Helper declined"));
+  says("done, Helper declined", shown(), /approval was not given, so the AnxHost Helper was not set up/);
+  setup.done({ helper: "1223", exitCode: 3, helperState: "Ready" }); await wait(250); res.push(check("done, kept Helper not started"));
+  says("done, kept Helper not started", shown(), /approval was not given, so the AnxHost Helper was not started/);
   setup.failed({ reached: "copy", code: -1, what: null, nothingChanged: false }); await wait(250); res.push(check("failed"));
   return { viewport: [W, H], res };
 })`;

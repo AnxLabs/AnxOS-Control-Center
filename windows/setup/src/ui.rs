@@ -265,7 +265,7 @@ fn start_install(proxy: EventLoopProxy<Ev>, shared: Arc<Mutex<Shared>>, message:
       if let Ok(mut s) = shared.lock() {
         s.busy = false;
       }
-      call(&proxy, "closeApps", json!({ "processes": running.len(), "helperState": apps::helper_task_state() }));
+      call(&proxy, "closeApps", json!({ "processes": running.len(), "helperState": apps::helper_task_state(), "savesServers": existing.as_ref().map(|dir| apps::helper_saves_servers(dir)).unwrap_or(false) }));
       return;
     }
   }
@@ -281,7 +281,14 @@ fn start_install(proxy: EventLoopProxy<Ev>, shared: Arc<Mutex<Shared>>, message:
     if let Some(dir) = &existing {
       if apps::helper_task_state().as_deref() == Some("Running") {
         match apps::stop_helper(dir) {
-          Ok(line) | Err(line) => log(line),
+          Ok((stop, line)) => {
+            call(&proxy, "helperStopped", stop.to_json());
+            log(line);
+          }
+          Err(line) => {
+            call(&proxy, "helperStopped", apps::HelperStop::Refused.to_json());
+            log(line);
+          }
         }
       } else {
         log("helper stop: not running".into());

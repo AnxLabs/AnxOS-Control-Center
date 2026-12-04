@@ -54,7 +54,7 @@ async function runAudited(operation, actor, handler) {
 
 function registerAgentControlIpc() {
   ipcMain.handle("agentControl:list", (_, payload = {}) => runAuthorized("list", () => control.listAgents(requireNodeContext(payload, "Agent Control listing"))));
-  ipcMain.handle("agentControl:status", (_, payload = {}) => runAuthorized("status", () => control.getStatus(payload)));
+  ipcMain.handle("agentControl:status", (_, payload = {}) => runAuthorized("status", async () => (payload?.only === "helper-restore" ? { helperRestore: await control.getHelperRestore() } : control.getStatus(payload))));
   ipcMain.handle("agentControl:diagnostics", () => runAuthorized("diagnostics", () => control.runDiagnostics()));
   ipcMain.handle("agentControl:createUiBootstrapCode", () => runAuthorized("ui-bootstrap-code", () => control.createUiBootstrapCode()));
   ipcMain.handle("agentControl:remoteDiagnostics", (_, payload = {}) => {

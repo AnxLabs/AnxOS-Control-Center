@@ -46,6 +46,7 @@ const { CROSS_ORIGIN_DENIED, HOST_NOT_ALLOWED, assertTrustedRequest } = require(
 const { handlePairing } = require("./routes/pairing");
 const { CLAIM_PAGE_PATH, handleMobileClaimPage } = require("./routes/mobileClaimPage");
 const { authorizeApiPermission } = require("./permissions");
+const { watchForStopRequest } = require("../../src/shared/agentStopRequest");
 const { handlePlayitSnapshot, handlePlayitStatus, handlePublicAccessPlayit } = require("./routes/playit");
 const { handlePublicAccess } = require("./routes/publicAccess");
 const { handleNetworkCheck, handleStats, handleSystemSummary } = require("./routes/system");
@@ -788,6 +789,7 @@ async function startServer() {
     logger.info("startup-recovery", "Interrupted instance jobs were re-observed.", jobRecovery, { file: "agent" });
   }
   server.listen(config.port, config.host, () => {
+    startStopRequestWatch();
     startBackupScheduler();
     startRestartScheduler();
     console.info(`AnxOS Agent listening on http://${config.host}:${config.port}`);
@@ -811,9 +813,24 @@ startServer().catch((error) => {
   process.exitCode = 1;
 });
 
+// Windows has no signal that asks this process to stop, so Agent Control, Setup
+// and the startup-task script leave a request in the config folder instead
+// (src/shared/agentStopRequest.js). Elsewhere SIGTERM does this.
+let stopRequestWatch = null;
+function startStopRequestWatch() {
+  const configDir = process.env.ANXHUB_CONFIG_DIR;
+  if (!configDir || (process.platform !== "win32" && process.env.ANXOS_TEST_STOP_REQUESTS !== "1")) return;
+  try {
+    stopRequestWatch = watchForStopRequest({ configDir, onStop: () => shutdown("STOP_REQUEST") });
+  } catch (error) {
+    logger.warn("startup", "This Agent can't be asked to stop from AnxHost; stopping it ends its servers without saving.", { code: error?.code || "STOP_REQUEST_WATCH_FAILED" }, { file: "agent" });
+  }
+}
+
 async function shutdown(signal, exitCode = 0) {
   if (shuttingDown) return;
   shuttingDown = true;
+  stopRequestWatch?.dispose();
   stopBackupScheduler();
   stopRestartScheduler();
   logger.info("shutdown", "AnxOS Agent shutdown started", { signal, connectedClients: connectedClients.size });
@@ -840,6 +857,7 @@ async function shutdown(signal, exitCode = 0) {
     waitForActiveRestores(instanceService.SERVICE_SHUTDOWN_CEILING_MS).catch(() => ({ waited: false, pending: null })),
   ]);
   clearTimeout(forceTimer);
+  stopRequestWatch?.finish(instances);
   logger.info("shutdown", "AnxOS Agent shutdown completed", { signal, instances, restores });
   process.exit(exitCode);
 }

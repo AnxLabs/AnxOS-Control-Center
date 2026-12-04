@@ -45,6 +45,8 @@ process.env.USERNAME = "User";
 const calls = [];
 let taskExecutable = null;
 let taskPresent = true;
+let taskState = "Running";
+let runResult = null;
 let helperScriptResult = { stdout: "" };
 
 function taskSnapshot() {
@@ -57,7 +59,7 @@ function taskSnapshot() {
     principal: { userId: "TEST\\User", logonType: "Interactive", runLevel: "Highest" },
     triggers: [{ type: "MSFT_TaskLogonTrigger", userId: "TEST\\User", enabled: true }],
     settings: { enabled: true, startWhenAvailable: true, allowStartOnBatteries: true, stopOnBatteryTransition: false, multipleInstances: "IgnoreNew" },
-    state: "Running",
+    state: taskState,
   };
 }
 
@@ -66,6 +68,7 @@ function fakeResult(command, args) {
   const joined = (args || []).join(" ");
   if (name === "powershell.exe" && joined.includes("install-agent-task.ps1")) return helperScriptResult;
   if (name === "powershell.exe" && joined.includes("Get-ScheduledTask")) return { stdout: JSON.stringify(taskPresent ? taskSnapshot() : { found: false }) };
+  if (name === "schtasks.exe" && args.includes("/Run") && runResult) return runResult;
   if (name === "schtasks.exe") return { stdout: "SUCCESS: The scheduled task was ended." };
   if (name === "netstat.exe") return { stdout: "" };
   if (name === "sc.exe") return { error: Object.assign(new Error("[SC] OpenService FAILED 1060"), { code: 1060 }), stdout: "[SC] OpenService FAILED 1060: The specified service does not exist as an installed service." };
@@ -173,6 +176,45 @@ const endCalls = () => calls.filter((call) => call[0] === "schtasks.exe" && call
     fs.writeFileSync(marker, "{}\n");
     status = await control.getStatus();
     assert.strictEqual(status.helperRestore?.needed, true, "another installation's task does not stand in for this one's Helper");
+    // Build 219 RC5 acceptance: Setup stopped the Helper, the administrator
+    // prompt for starting it again was declined, and its task was still there.
+    // The marker was deleted and nothing was ever offered.
+    taskExecutable = process.execPath;
+    taskState = "Ready";
+    status = await control.getStatus();
+    assert.strictEqual(status.helperRestore?.needed, true, "a Helper that was kept but not started again is offered back");
+    assert.strictEqual(status.helperRestore.reason, "stopped");
+    assert(fs.existsSync(marker), "the marker stays until the Helper runs");
+    // The check at sign-in: the same answer, and Windows is asked only when the
+    // marker is there.
+    assert.deepStrictEqual(await control.getHelperRestore(), { needed: true, reason: "stopped" });
+    calls.length = 0;
+    fs.rmSync(marker);
+    assert.deepStrictEqual(await control.getHelperRestore(), { needed: false });
+    assert.deepStrictEqual(calls, [], "without a marker the check runs no program");
+    fs.writeFileSync(marker, "{}\n");
+    // Restoring it only starts the task. Only when Windows refuses to run it is
+    // the script, with its administrator prompt, the next step.
+    const healthServer = http.createServer((request, response) => { response.setHeader("content-type", "application/json"); response.end(JSON.stringify({ ok: true, status: "ok" })); });
+    const scriptRuns = () => calls.filter((call) => call.some((part) => String(part).includes("install-agent-task.ps1")));
+    calls.length = 0;
+    runResult = { error: Object.assign(new Error("Access is denied."), { code: 1 }), stdout: "" };
+    await control.restoreHelperTask();
+    assert(calls.some((call) => call[0] === "schtasks.exe" && call.includes("/Run")), "the kept task is run first");
+    assert.strictEqual(scriptRuns().length, 1, "Windows refused to run it, so the script sets it up again");
+    fs.writeFileSync(marker, "{}\n");
+    calls.length = 0;
+    const { port } = control.readConfig();
+    // The Agent answers once its task has been run.
+    runResult = { get stdout() { healthServer.listen(port, "127.0.0.1"); return "SUCCESS: Attempted to run the scheduled task."; } };
+    await control.restoreHelperTask();
+    healthServer.close();
+    healthServer.closeAllConnections?.();
+    assert.strictEqual(scriptRuns().length, 0, "starting the kept Helper asks for no administrator approval");
+    assert(!fs.existsSync(marker), "a Helper that runs again clears the marker");
+    runResult = null;
+    taskState = "Running";
+    taskExecutable = "C:\\Program Files\\AnxOS Control Center\\AnxOS Control Center.exe";
     const repoRoot = path.resolve(__dirname, "..");
     const appSource = fs.readFileSync(path.join(repoRoot, "app.js"), "utf8");
     assert(/restoreHelper: \{ label: "Restore AnxHost Helper"/.test(appSource), "the notification offers Restore AnxHost Helper");

@@ -1,6 +1,7 @@
 //! What is running from the install folder, and stopping the Helper the same
-//! way the installed uninstaller does (install-agent-task.ps1 -Mode Stop:
-//! servers get their save command and stop, the startup task is kept).
+//! way the installed uninstaller does (install-agent-task.ps1 -Mode Stop, which
+//! keeps the startup task). Builds before 219's Agent can't be asked to stop:
+//! ending them ends their servers without saving, and the window says so.
 
 use std::os::windows::process::CommandExt;
 use std::path::Path;
@@ -73,11 +74,63 @@ fn user_id() -> String {
   format!("{domain}\\{user}")
 }
 
-/// Stops the Helper before the engine replaces its files. Returns a log line.
-pub fn stop_helper(install_dir: &Path) -> Result<String, String> {
+/// True when the running Helper can be asked to save and stop its servers: it
+/// records its process while it runs (src/shared/agentStopRequest.js).
+pub fn helper_saves_servers(install_dir: &Path) -> bool {
+  let Some(config) = std::env::var_os("APPDATA").map(|dir| Path::new(&dir).join("AnxHub").join("config")) else { return false };
+  let Ok(text) = std::fs::read_to_string(config.join("agent-process.json")) else { return false };
+  let Some(pid) = recorded_pid(&text) else { return false };
+  running_from(install_dir).contains(&pid)
+}
+
+fn recorded_pid(text: &str) -> Option<u32> {
+  let record: serde_json::Value = serde_json::from_str(text).ok()?;
+  if record["stopped"].as_bool() == Some(true) {
+    return None;
+  }
+  record["pid"].as_u64().and_then(|pid| u32::try_from(pid).ok()).filter(|pid| *pid != 0)
+}
+
+/// What happened to the Helper and its servers, for the progress list.
+#[derive(Debug, PartialEq)]
+pub enum HelperStop {
+  /// It stopped its servers itself: how many, and how many would not stop.
+  Graceful { servers: u64, failed: u64 },
+  /// It was ended, and any servers with it.
+  Ended,
+  /// Windows did not allow it (a declined or unanswered prompt); the engine
+  /// closes what is left.
+  Refused,
+}
+
+impl HelperStop {
+  pub fn to_json(&self) -> serde_json::Value {
+    match self {
+      HelperStop::Graceful { servers, failed } => serde_json::json!({ "how": "graceful", "servers": servers, "failed": failed }),
+      HelperStop::Ended => serde_json::json!({ "how": "ended" }),
+      HelperStop::Refused => serde_json::json!({ "how": "refused" }),
+    }
+  }
+}
+
+fn parse_helper_stop(code: i32, output: &str) -> HelperStop {
+  let count = |line: &str, key: &str| line.split_whitespace().find_map(|word| word.strip_prefix(key)).and_then(|n| n.parse().ok()).unwrap_or(0);
+  if let Some(line) = output.lines().map(str::trim).find(|line| line.starts_with("anx-helper-stop: graceful")) {
+    return HelperStop::Graceful { servers: count(line, "servers="), failed: count(line, "failed=") };
+  }
+  if code == 0 {
+    HelperStop::Ended
+  } else {
+    HelperStop::Refused
+  }
+}
+
+/// Stops the Helper before the engine replaces its files. Returns what
+/// happened and a log line.
+pub fn stop_helper(install_dir: &Path) -> Result<(HelperStop, String), String> {
   let script = install_dir.join("resources").join("install-agent-task.ps1");
   if !script.exists() {
-    return Ok("helper stop: no Helper script in this install".into());
+    return Ok((HelperStop::Refused, "helper stop: no Helper script in this install".into()));
   }
   let exe = install_dir.join(detect::APP_EXE);
   let out = Command::new("powershell.exe")
@@ -91,11 +144,30 @@ pub fn stop_helper(install_dir: &Path) -> Result<String, String> {
     .output()
     .map_err(|e| format!("The Helper could not be asked to stop ({e})."))?;
   let code = out.status.code().unwrap_or(-1);
-  if code == 0 {
-    Ok("helper stop: install-agent-task.ps1 -Mode Stop exit 0".into())
-  } else {
-    // The engine closes what is left after asking it to; the Helper's task
-    // stays registered either way.
-    Ok(format!("helper stop: install-agent-task.ps1 -Mode Stop exit {code} (the installer closes what is left)"))
+  let stop = parse_helper_stop(code, &String::from_utf8_lossy(&out.stdout));
+  // After a refusal the engine closes what is left; the Helper's task stays
+  // registered either way.
+  let line = format!("helper stop: install-agent-task.ps1 -Mode Stop exit {code}, {stop:?}");
+  Ok((stop, line))
+}
+
+#[cfg(test)]
+mod tests {
+  use super::*;
+
+  #[test]
+  fn helper_stop_outcome_is_read_from_the_script() {
+    assert_eq!(parse_helper_stop(0, "anx-helper-stop: graceful servers=2 failed=1\r\n"), HelperStop::Graceful { servers: 2, failed: 1 });
+    // An installed build from before the request existed prints nothing.
+    assert_eq!(parse_helper_stop(0, ""), HelperStop::Ended);
+    assert_eq!(parse_helper_stop(0, "anx-helper-stop: none\r\n"), HelperStop::Ended);
+    assert_eq!(parse_helper_stop(1223, "anx-helper-stop: failed\r\n"), HelperStop::Refused);
+  }
+
+  #[test]
+  fn only_a_running_helper_record_counts() {
+    assert_eq!(recorded_pid(r#"{"pid":4242,"stopped":false}"#), Some(4242));
+    assert_eq!(recorded_pid(r#"{"pid":4242,"stopped":true}"#), None);
+    assert_eq!(recorded_pid("not json"), None);
   }
 }

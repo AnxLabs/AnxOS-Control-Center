@@ -249,6 +249,7 @@
     "remote-agent-lifecycle:smoke": "node scripts/remote-agent-lifecycle-smoke.js",
     "agent-self-restart-e2e:smoke": "node scripts/agent-self-restart-e2e-smoke.js",
     "local-agent-task-stop:smoke": "node scripts/local-agent-task-stop-smoke.js",
+    "agent:graceful-stop:smoke": "node scripts/agent-graceful-stop-smoke.js",
     "agent-control-foreign-task-stop:smoke": "node scripts/agent-control-foreign-task-stop-smoke.js",
     "docker-marketplace-engine:smoke": "node scripts/docker-marketplace-engine-smoke.js",
     "marketplace:docker-service:smoke": "node scripts/marketplace-docker-service-smoke.js",

@@ -34,6 +34,7 @@ const {
   snapshotLocalAgentCredential,
 } = require("./localAgentPairingService");
 const { LINUX_AGENT_UNIT_NAME, runLinuxAgentSelfUpdate } = require("../shared/linuxAgentSelfUpdate");
+const { requestAgentStop } = require("../shared/agentStopRequest");
 
 const SERVICE_NAME = WINDOWS_AGENT_TASK_NAME;
 const LOCAL_AGENT_DISPLAY_NAME = "This PC";
@@ -439,6 +440,8 @@ async function stopVerifiedOldLocalAgentProcess({ health = null, processInfo = n
   const pid = Number(processInfo.pid || processInfo.ProcessId || 0);
   // taskkill /F exits with code 1, which the restart policy must not undo.
   if (managedProcess && Number(managedProcess.pid) === pid) managedProcess.intentionalStop = true;
+  const asked = await askLocalAgentToStop();
+  if (asked.stopped && asked.pid === pid) return { stopped: true, pid, processKind: "verified-old-anxos-agent" };
   const result = await command("taskkill.exe", ["/PID", String(pid), "/T", "/F"], { timeout: 15000 });
   if (!result.ok) throw Object.assign(new Error(result.stderr || result.stdout || "Verified old Local Agent process could not be stopped."), { code: "LOCAL_AGENT_STOP_FAILED", pid });
   return { stopped: true, pid, processKind: "verified-old-anxos-agent" };
@@ -760,16 +763,27 @@ function resolveHelperRestore(service = {}) {
   const markerPath = helperRestoreMarkerPath();
   if (!markerPath || !fs.existsSync(markerPath)) return { needed: false };
   if (service.type === "windows-scheduled-task" && service.installed && backgroundServiceBelongsToThisInstallation(service)) {
+    // Setup stops the Helper before an update. A task that was kept but not
+    // started again leaves the servers on this PC down until the next sign-in.
+    if (!service.active) return { needed: true, reason: "stopped" };
     clearHelperRestoreMarker();
     return { needed: false, restored: true };
   }
-  return { needed: true };
+  return { needed: true, reason: "missing" };
 }
 
-// Registers the Helper's startup task the way Setup does: the task script
-// shipped with this installation, for this installation's executable. The
-// script raises its own administrator prompt, so this works when no elevated
-// Agent is running to repair the task (installService needs one).
+// The check at sign-in: Windows is only asked when Setup left its marker.
+async function getHelperRestore() {
+  const markerPath = helperRestoreMarkerPath();
+  if (!markerPath || !fs.existsSync(markerPath)) return { needed: false };
+  return resolveHelperRestore(await getServiceState());
+}
+
+// Starts the Helper when its startup task is still there, which needs no
+// administrator approval. Otherwise registers the task the way Setup does: the
+// script shipped with this installation, for this installation's executable.
+// It raises its own administrator prompt, so this works when no elevated Agent
+// is running to repair the task (installService needs one).
 async function restoreHelperTask() {
   if (process.platform !== "win32") {
     throw Object.assign(new Error("The AnxHost Helper startup task exists only on Windows."), { code: "PLATFORM_UNSUPPORTED" });
@@ -780,6 +794,17 @@ async function restoreHelperTask() {
   const executable = helperExecutableOverride || process.execPath;
   if (!helperExecutableOverride && path.basename(executable).toLowerCase() !== "anxos control center.exe") {
     throw Object.assign(new Error("Only the installed AnxHost Control Center can restore its Helper."), { code: "HELPER_RESTORE_UNAVAILABLE" });
+  }
+  const service = await getServiceState();
+  if (service.installed && service.enabled !== false && !service.active && backgroundServiceBelongsToThisInstallation(service)) {
+    try {
+      const status = await start();
+      clearHelperRestoreMarker();
+      return status;
+    } catch (error) {
+      // Anything but Windows refusing to run the task is the answer itself.
+      if (error?.code !== "SERVICE_START_FAILED") throw error;
+    }
   }
   const dir = helperResourcesDir();
   const script = dir ? path.join(dir, "install-agent-task.ps1") : null;
@@ -799,12 +824,62 @@ async function restoreHelperTask() {
   return getStatus();
 }
 
+// Asks this installation's Agent to save and stop its servers and then exit.
+// On Windows every other way to stop it (ending the task, taskkill, kill())
+// ends the Agent and its servers at once, so this always comes first. An older
+// Agent doesn't answer, and the caller ends it the old way.
+async function askLocalAgentToStop() {
+  if (process.platform !== "win32") return { stopped: false, reason: "not-windows" };
+  const result = await requestAgentStop({ configDir: getConfigDirectory(), executable: process.execPath });
+  if (result.reason !== "no-agent") diagnostics.log(result.stopped ? "info" : "warn", "agent-control", "stop-request", result.stopped ? "Local Agent stopped after stopping its servers" : "Local Agent did not stop when asked", result, { file: "service-manager" });
+  return result;
+}
+
+async function stopBackgroundService(config, { force = false } = {}) {
+  if (process.platform === "linux") {
+    const result = await command("systemctl", ["--user", "stop", "anxos-agent.service"]);
+    if (!result.ok && !force) throw Object.assign(new Error(result.stderr || result.stdout || "Background Agent could not be stopped."), { code: "SERVICE_STOP_FAILED" });
+    return;
+  }
+  const result = await command("schtasks.exe", ["/End", "/TN", SERVICE_NAME], { timeout: 30000 });
+  const alreadyStopped = /not been started|not running|not currently running/i.test(`${result.stdout}
+${result.stderr}`);
+  if (!result.ok && !force && !alreadyStopped) throw Object.assign(new Error(result.stderr || result.stdout || "Background Agent could not be stopped."), { code: "SERVICE_STOP_FAILED" });
+  if (process.platform === "win32") await stopVerifiedWindowsTaskAgent(config);
+}
+
+async function stopManagedProcess({ force = false } = {}) {
+  if (!managedProcess || managedProcess.killed) return;
+  const child = managedProcess;
+  child.intentionalStop = true;
+  if (child.exitCode !== null) return;
+  child.kill(force ? "SIGKILL" : "SIGTERM");
+  await new Promise((resolve) => {
+    const timer = setTimeout(() => { if (child.exitCode === null) child.kill("SIGKILL"); resolve(); }, 5000);
+    child.once("exit", () => { clearTimeout(timer); resolve(); });
+  });
+}
+
 async function stop({ force = false } = {}) {
   if (operationInFlight) throw Object.assign(new Error("Another Agent operation is already running."), { code: "AGENT_OPERATION_BUSY" });
   operationInFlight = "stop";
   cancelManagedAgentRestart();
-  try { const config = readConfig(); const service = await getServiceState(); if (service.installed && service.active && backgroundServiceBelongsToThisInstallation(service)) { const result = process.platform === "linux" ? await command("systemctl", ["--user", "stop", "anxos-agent.service"]) : await command("schtasks.exe", ["/End", "/TN", SERVICE_NAME], { timeout: 30000 }); if (!result.ok && !force && !/not been started|not running|not currently running/i.test(`${result.stdout}\n${result.stderr}`)) throw Object.assign(new Error(result.stderr || result.stdout || "Background Agent could not be stopped."), { code: "SERVICE_STOP_FAILED" }); if (process.platform === "win32") await stopVerifiedWindowsTaskAgent(config); } if (managedProcess && !managedProcess.killed) { const child = managedProcess; child.intentionalStop = true; child.kill(force ? "SIGKILL" : "SIGTERM"); await new Promise((resolve) => { const timer = setTimeout(() => { if (child.exitCode === null) child.kill("SIGKILL"); resolve(); }, 5000); child.once("exit", () => { clearTimeout(timer); resolve(); }); }); } managedProcess = null; await waitForLocalAgentStopped(config).catch(() => false); lastRestartReason = force ? "Force stopped from AnxHost" : "Stopped from AnxHost"; return getStatus(); }
-  finally { operationInFlight = null; }
+  try {
+    const config = readConfig();
+    const service = await getServiceState();
+    const ownServiceActive = Boolean(service.installed && service.active && backgroundServiceBelongsToThisInstallation(service));
+    // The exit this causes must not trigger the restart policy.
+    if (managedProcess) managedProcess.intentionalStop = true;
+    const asked = force ? { stopped: false } : await askLocalAgentToStop();
+    if (ownServiceActive && !asked.stopped) await stopBackgroundService(config, { force });
+    await stopManagedProcess({ force });
+    managedProcess = null;
+    await waitForLocalAgentStopped(config).catch(() => false);
+    lastRestartReason = force ? "Force stopped from AnxHost" : "Stopped from AnxHost";
+    return getStatus();
+  } finally {
+    operationInFlight = null;
+  }
 }
 async function restart({ force = false } = {}) { await stop({ force }); lastRestartReason = force ? "Force restarted from AnxHost" : "Restarted from AnxHost"; return start(); }
 
@@ -1815,6 +1890,8 @@ function getConfiguredAgentHealthConfig(effective) {
 }
 
 function finiteNumber(value) {
+  // Number(null) is 0: an unmeasured value must stay unknown, not become zero.
+  if (value === null || value === undefined || value === "") return null;
   const number = Number(value);
   return Number.isFinite(number) ? number : null;
 }
@@ -2729,6 +2806,7 @@ module.exports = {
   getAgentDataDirectory,
   getRuntimeConfigPath,
   getStatus,
+  getHelperRestore,
   restoreHelperTask,
   installService,
   installLocalAgent,
