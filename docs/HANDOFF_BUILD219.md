@@ -632,15 +632,15 @@ ignored, so `refreshInstanceLogs` loads it when the request ends, also while the
 view is paused. `server-view-ui-qa` V10 fails on the old code (10 disabled changes
 in 3 refreshes) and on a fix that only keeps the menus enabled. T3 is unchanged.
 
-### Final validation for RC5 (2026-12-03, on )
+### Final validation for RC5 (2026-12-03, on `273ee4ec`)
 
-- : 453/453. : 161/161. The real Local
+- `npm run rc:validate`: 453/453. `npm run qa:release`: 161/161. The real Local
   Agent refused 0 requests across both.
--  49/49,  20/20,  10/10
-  (the last one isn't in the release tier).
-- Two earlier  runs stopped. One was T3, above. The other was
-   A2 (1 snapshot read in 7 s, 2 needed), while other
-  programs kept the PC busy. Alternated with the committed code (), A2
+- `blueprint-smoke` 49/49, `blueprints-ui-qa` 20/20, `server-view-ui-qa` 10/10
+  (the last one was run on its own).
+- Two earlier `qa:release` runs stopped. One was T3, above. The other was
+  `acceptance-fixes-ui-qa` A2 (1 snapshot read in 7 s, 2 needed), while other
+  programs kept the PC busy. Alternated with the committed code (`427896b7`), A2
   passed 5 of 5 runs with these changes and 4 of 5 without. No cause in the
   product was found. The check is unchanged.
 
