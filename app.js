@@ -4976,6 +4976,10 @@ function showPage(pageName) {
     page.classList.toggle("is-active", page.dataset.page === safePageName);
     if (pageChanged && page.dataset.page === safePageName) markPageEntering(page);
   });
+  // All pages share one scroll area: a new page starts at its top, not at the
+  // position the last one was left at.
+  const pageScroller = pageChanged ? document.querySelector(".main-content") : null;
+  if (pageScroller) pageScroller.scrollTop = 0;
   // The tracked value is set at exactly the point the DOM becomes authoritative
   // (the loop above), so every getActivePageName() call before this line and
   // after it observes the same page it would have observed by querying the DOM.
@@ -5462,7 +5466,15 @@ function renderAgentGeneratedTokenControls() {
 
 function getAgentControlOverviewTarget(payload = agentControlState) {
   if (!payload) return null;
-  const selectedNodeId = payload.selectedNodeId || getSelectedNodeId();
+  const currentNodeId = getSelectedNodeId();
+  if (payload.selectedNodeId && currentNodeId && payload.selectedNodeId !== currentNodeId) {
+    // The last reply was read while another computer was selected. Only what it
+    // says about the one selected now may be shown or acted on, never its
+    // activeAgent: a click would reach the computer selected before.
+    if (currentNodeId === "application-host") return payload.local || null;
+    return (Array.isArray(payload.remote) ? payload.remote : []).find((agent) => agent.nodeId === currentNodeId) || null;
+  }
+  const selectedNodeId = payload.selectedNodeId || currentNodeId;
   if (selectedNodeId === "application-host" && payload.local) {
     return payload.local;
   }
@@ -5791,11 +5803,13 @@ function getAgentRuntime(target = {}) {
 
 function getAgentRuntimeForDisplay(target = {}) {
   const runtime = getAgentRuntime(target);
+  // The short-lived fallback below belongs to one computer.
+  const owner = target.nodeId || target.targetType || "local-agent";
   if (runtime?.connected || runtime?.reachable) {
-    agentControlLastRuntimeSnapshot = { runtime, timestamp: Date.now() };
+    agentControlLastRuntimeSnapshot = { owner, runtime, timestamp: Date.now() };
     return { runtime, stale: false };
   }
-  if (agentControlLastRuntimeSnapshot && Date.now() - agentControlLastRuntimeSnapshot.timestamp < 12000) {
+  if (agentControlLastRuntimeSnapshot?.owner === owner && Date.now() - agentControlLastRuntimeSnapshot.timestamp < 12000) {
     return { runtime: agentControlLastRuntimeSnapshot.runtime, stale: true };
   }
   return { runtime, stale: false };
@@ -5972,9 +5986,9 @@ function renderAgentCompatibilityCard(target, runtime) {
   if (dismiss) dismiss.hidden = !view.incompatible;
 }
 
-function blockIncompatibleAgentAction(action) {
+function blockIncompatibleAgentAction(action, target = getAgentControlOverviewTarget(agentControlState)) {
   if (!INCOMPATIBLE_AGENT_PROTECTED_ACTIONS.has(action)) return false;
-  const view = getAgentCompatibilityView();
+  const view = getAgentCompatibilityView(target);
   if (!view.incompatible) return false;
   agentCompatibilityDismissedKey = "";
   renderAgentCompatibilityCard(getAgentControlOverviewTarget(agentControlState));
@@ -5996,6 +6010,13 @@ function renderAgentControlState(payload = agentControlState) {
       button.disabled = true;
       button.title = "Agent Control is still loading this computer.";
     });
+    if (payload) {
+      // The fields still describe the computer selected before.
+      const name = getSelectedNode()?.displayName || "this computer";
+      setAgentControlStatusPill("Checking");
+      if (agentControlMessage) agentControlMessage.textContent = `Checking ${name}...`;
+      [...agentControlFields, ...agentLifecycleFields].forEach((field) => { field.textContent = "Checking..."; });
+    }
     return;
   }
   agentControlState = payload;
@@ -6578,6 +6599,7 @@ function createAgentSummaryAction(action = {}) {
   button.textContent = action.label || "Open";
   if (action.page) button.dataset.agentSummaryPage = action.page;
   if (action.agentAction) button.dataset.agentSummaryAction = action.agentAction;
+  if (action.agentTarget) button.dataset.agentSummaryScope = action.agentTarget;
   if (action.disabled) button.disabled = true;
   if (action.title) button.title = action.title;
   return button;
@@ -6624,7 +6646,7 @@ function getLocalAgentFriendlyState(localAgent = {}) {
       tone: "critical",
       message: "The local Agent is reachable, but AnxHost cannot authenticate with it.",
       actions: [
-        { label: "Reconnect", agentAction: "reconnect", primary: true },
+        { label: "Repair Agent", agentAction: "repairAgent", primary: true },
         { label: "View Diagnostics", agentAction: "runDiagnostics" },
       ],
     };
@@ -6708,7 +6730,8 @@ function renderAgentBeginnerSummary(payload = agentControlState) {
         localAgent.service?.registrationStatus ? `Registration ${localAgent.service.registrationStatus}` : null,
         localAgent.startupSummary?.label || null,
       ],
-      actions: localState.actions,
+      // This card is about this PC, whichever computer is selected.
+      actions: localState.actions.map((action) => ({ ...action, agentTarget: "local" })),
     }),
     createAgentSummaryCard({
       title: "Connected Systems",
@@ -7485,19 +7508,36 @@ function startAgentControlPolling() {
   }, 3000);
 }
 
-// Setup could not set the AnxHost Helper up again (an update from Build 211 or
-// earlier removes its startup task first, and the administrator prompt may be
-// declined). Without it, servers on this PC do not come back after a restart.
+// Setup could not set the AnxHost Helper up or start it again (the
+// administrator prompt may be declined, and an update from Build 211 or earlier
+// removes its startup task first). Without it, servers on this PC are down.
 function notifyHelperRestoreNeeded(localStatus) {
   if (!localStatus?.helperRestore?.needed) return;
+  const stopped = localStatus.helperRestore.reason === "stopped";
   createNotification({
     category: "Agent",
     severity: "warning",
     title: "Restore the AnxHost Helper",
-    message: "Setup could not set the AnxHost Helper up again, so servers on this PC will not start after a restart until it is restored. Windows will ask for administrator approval.",
+    message: stopped
+      ? "Setup stopped the AnxHost Helper and could not start it again, so servers on this PC are not running."
+      : "Setup could not set the AnxHost Helper up again, so servers on this PC will not start after a restart until it is restored. Windows will ask for administrator approval.",
     dedupKey: "agent:helper-restore",
     actions: ["restoreHelper"],
   });
+}
+
+// Asked once per launch, when the owner is signed in: the offer must not wait
+// until someone opens Agent Control.
+let helperRestoreChecked = false;
+async function checkHelperRestoreOnce() {
+  const api = getDesktopApiState().api?.agentControl;
+  if (helperRestoreChecked || !api?.status || isAuthRecoveryLocked() || securityState?.localOwnerAuthenticated !== true) return;
+  helperRestoreChecked = true;
+  try {
+    notifyHelperRestoreNeeded(await api.status({ only: "helper-restore" }));
+  } catch {
+    helperRestoreChecked = false;
+  }
 }
 
 async function restoreHelperFromNotification() {
@@ -7505,7 +7545,7 @@ async function restoreHelperFromNotification() {
   if (!api?.restoreHelper) return;
   try {
     await api.restoreHelper();
-    showToast("The AnxHost Helper is set up again and will start when you sign in.", "success");
+    showToast("The AnxHost Helper is running and will start when you sign in.", "success");
   } catch (error) {
     showToast(normalizeIpcErrorMessage(error, "The AnxHost Helper could not be restored."), getAgentErrorCode(error) === "HELPER_RESTORE_DECLINED" ? "warning" : "error");
   }
@@ -7518,14 +7558,16 @@ function stopAgentControlPolling() {
   agentControlPollTimer = null;
 }
 
-async function runAgentControlAction(action) {
+// target "local": this PC's Agent, whichever computer is selected.
+async function runAgentControlAction(action, { target = "selected" } = {}) {
   const api = getDesktopApiState().api?.agentControl;
   if (!api || agentControlBusy) return;
-  if (blockIncompatibleAgentAction(action)) return;
+  const getActionTarget = () => (target === "local" ? agentControlState?.local || null : getAgentControlOverviewTarget());
+  if (blockIncompatibleAgentAction(action, getActionTarget())) return;
   if (blockProtectedAction(action === "start" || action === "installLocalAgent" || action === "repairAgent"
     ? "Unlock AnxHost to start the Local Agent."
     : "Unlock AnxHost to manage Agent connections.")) return;
-  const actionTarget = getAgentControlOverviewTarget();
+  const actionTarget = getActionTarget();
   if (!actionTarget) {
     if (agentControlMessage) agentControlMessage.textContent = "Agent Control is still loading this computer. Try again in a moment.";
     refreshAgentControl({ includeConfig: true });
@@ -11157,7 +11199,7 @@ function createPublicAccessServiceModal(provider = {}, { onSubmit } = {}) {
     closeButton.textContent = "×";
 
     const header = document.createElement("div");
-    header.className = "app-modal__header";
+    header.className = "app-modal__header app-modal__header--stacked";
     header.append(
       createTextElement("p", "Public Access", "eyebrow"),
       Object.assign(createTextElement("h2", "Create Access Service"), { id: "public-access-create-title" }),
@@ -12342,8 +12384,11 @@ function renderPublicAccessSnapshot(snapshot = {}) {
   }).catch(() => {});
   const services = (Array.isArray(snapshot.services) ? snapshot.services : []).filter(isRealPublicAccessService);
   const service = services[0] || null;
-  setField("dashboardPublicAccess", Number(snapshot.activeTunnels || 0) > 0 ? "Connected" : "Ready");
-  setField("dashboardPublicAccessDetail", `${services.length} service${services.length === 1 ? "" : "s"} · ${Number(snapshot.activeTunnels || 0)} active`);
+  const activeTunnels = Number(snapshot.activeTunnels || 0);
+  // Playit is one service entry, however many tunnels it has.
+  const sharedCount = Math.max(services.length, activeTunnels);
+  setField("dashboardPublicAccess", activeTunnels > 0 ? "Connected" : "Ready");
+  setField("dashboardPublicAccessDetail", `${sharedCount} service${sharedCount === 1 ? "" : "s"} · ${activeTunnels} active`);
   if (service) {
     selectedPublicAccessServiceId = service.id || selectedPublicAccessServiceId;
     setField("publicAccessServiceName", service.name || "Public service");
@@ -14018,7 +14063,7 @@ function chooseInstanceSignInProfile({ label = "account", serverName = "This ser
     closeButton.setAttribute("aria-label", "Close");
     closeButton.textContent = "×";
     const header = document.createElement("div");
-    header.className = "app-modal__header";
+    header.className = "app-modal__header app-modal__header--stacked";
     header.append(
       createTextElement("p", "Sign in", "eyebrow"),
       createTextElement("h2", "Choose a game profile"),
@@ -19207,7 +19252,7 @@ function getMarketplaceInstallPlanApi() {
 function formatMarketplacePlanDownload(download = {}) {
   const parts = [String(download.fileName || download.destination || download.url || "Unnamed download")];
   parts.push(String(download.type || "unknown source"));
-  parts.push(Number.isFinite(Number(download.size)) ? formatBytes(Number(download.size)) : "size unknown");
+  parts.push(Number(download.size) > 0 ? formatBytes(Number(download.size)) : "size unknown");
   if (download.url) parts.push(String(download.url));
   return parts.join(" · ");
 }
@@ -19279,7 +19324,7 @@ function createMarketplaceInstallPlanDialog(template = {}, plan = {}, { nodeLabe
     closeButton.textContent = "×";
 
     const header = document.createElement("div");
-    header.className = "app-modal__header";
+    header.className = "app-modal__header app-modal__header--stacked";
     header.append(
       createTextElement("p", "Install plan", "eyebrow"),
       createTextElement("h2", `Install plan: ${template.displayName || template.id || "package"}`),
@@ -21986,7 +22031,7 @@ function openFirstServerGuide() {
   close.setAttribute("aria-label", "Close");
   close.textContent = "×";
   const header = document.createElement("div");
-  header.className = "app-modal__header";
+  header.className = "app-modal__header app-modal__header--stacked";
   const title = createTextElement("h2", "Create Your First Server");
   title.id = "first-server-guide-title";
   const description = createTextElement("p", "Pick a game. AnxHost downloads and sets up everything for you; you can name it and change details on the next screen.");
@@ -23421,7 +23466,7 @@ function createBackupScopeDialog({ title, gameLabel, offerPause }) {
     dialog.setAttribute("aria-label", title);
     dialog.tabIndex = -1;
     const header = document.createElement("div");
-    header.className = "app-modal__header";
+    header.className = "app-modal__header app-modal__header--stacked";
     header.append(
       createTextElement("p", "Backup", "eyebrow"),
       createTextElement("h2", title),
@@ -24230,7 +24275,7 @@ function createRestartScheduleDialog({ instance, schedule = null } = {}) {
     closeButton.setAttribute("aria-label", "Close");
     closeButton.textContent = "×";
     const header = document.createElement("div");
-    header.className = "app-modal__header";
+    header.className = "app-modal__header app-modal__header--stacked";
     header.append(
       createTextElement("p", "Scheduled restart", "eyebrow"),
       createTextElement("h2", schedule ? "Edit Restart Schedule" : "New Restart Schedule"),
@@ -24683,7 +24728,7 @@ function showMarketplaceServiceCredentials(template, credentials = []) {
     dialog.setAttribute("aria-label", "Save your passwords");
     dialog.tabIndex = -1;
     const header = document.createElement("div");
-    header.className = "app-modal__header";
+    header.className = "app-modal__header app-modal__header--stacked";
     header.append(
       createTextElement("p", template?.displayName || "Service", "eyebrow"),
       createTextElement("h2", entries.length === 1 ? "Save this password" : "Save these passwords"),
@@ -25557,7 +25602,7 @@ function createWorkloadTransferTargetDialog({ sourceNode, targetNodes, instanceL
     closeButton.setAttribute("aria-label", "Close");
     closeButton.textContent = "×";
     const header = document.createElement("div");
-    header.className = "app-modal__header";
+    header.className = "app-modal__header app-modal__header--stacked";
     header.append(
       createTextElement("p", "Workload transfer", "eyebrow"),
       createTextElement("h2", `Transfer ${instanceLabel}`),
@@ -26935,6 +26980,10 @@ function normalizeFileNameInput(value) {
   if (name.includes("\0") || name.includes("/") || name.includes("\\")) return "";
   if (name === "." || name === "..") return "";
   return name;
+}
+
+function validateFileNameInput(value) {
+  return normalizeFileNameInput(value) ? "" : "Enter a name without / or \\.";
 }
 
 function findFileEntryByName(name, entries = latestFilesListing?.entries || []) {
@@ -34413,12 +34462,10 @@ async function createRemoteFolder() {
     message: "Create a folder in the current location.",
     label: "Folder name",
     confirmLabel: "Create Folder",
+    validate: validateFileNameInput,
   }));
-
-  if (!folderName) {
-    showToast("Folder name is invalid or empty.", "warning");
-    return;
-  }
+  // Cancelled: an unusable name is refused in the dialog.
+  if (!folderName) return;
 
   const destinationPath = joinFilesPath(filesConnectionState.currentPath || filesConnectionState.homePath || "/", folderName);
   const existing = findFileEntryByName(folderName);
@@ -34449,11 +34496,9 @@ async function createRemoteFile() {
     message: "Create an empty file in the current location.",
     label: "File name",
     confirmLabel: "Create File",
+    validate: validateFileNameInput,
   }));
-  if (!fileName) {
-    showToast("File name is invalid or empty.", "warning");
-    return;
-  }
+  if (!fileName) return;
   const filePath = joinFilesPath(filesConnectionState.currentPath || filesConnectionState.homePath || "/", fileName);
   const existing = findFileEntryByName(fileName);
   if (existing) {
@@ -34503,12 +34548,10 @@ async function renameRemoteEntry() {
     label: "New name",
     initialValue: entry.name,
     confirmLabel: "Rename",
+    validate: validateFileNameInput,
   }));
 
-  if (!nextName || nextName === entry.name) {
-    if (!nextName) showToast("Name is invalid or empty.", "warning");
-    return;
-  }
+  if (!nextName || nextName === entry.name) return;
 
   const nextPath = joinFilesPath(getFilesParentPath(entry.path), nextName);
   const existing = findFileEntryByName(nextName);
@@ -34576,11 +34619,9 @@ async function copyRemoteEntry() {
     label: "Copy name",
     initialValue: `${entry.name}.copy`,
     confirmLabel: "Copy",
+    validate: validateFileNameInput,
   }));
-  if (!nextName) {
-    showToast("Destination name is invalid or empty.", "warning");
-    return;
-  }
+  if (!nextName) return;
   let destinationPath = joinFilesPath(getFilesParentPath(entry.path), nextName);
   let conflictPolicy = "error";
   const existing = findFileEntryByName(nextName);
@@ -39016,6 +39057,7 @@ async function refreshSecurityState() {
     console.warn("[Security] Dashboard unavailable.", message);
   }
   renderSecurityState();
+  checkHelperRestoreOnce();
   await refreshSettingsPermissions();
   getDesktopApiState().api?.diagnostics?.capture?.({
     accountSignedIn: securityState?.accountAuthenticated === true,
@@ -39852,6 +39894,8 @@ function resetNodeScopedRendererState(message = "Loading selected node...") {
   renderInstancesUnavailable(message);
   renderBackups();
   renderConsoleWorkspace();
+  // Agent Control still holds the state read for the computer being left.
+  refreshAgentControlEligibility();
 
   // Durable jobs belong to the node being left; show the pending state until
   // reloadActiveNodeData re-reads the new node (or the page is next opened).
@@ -51639,7 +51683,7 @@ agentBeginnerSummary?.addEventListener("click", (event) => {
   const page = button.dataset.agentSummaryPage;
   const action = button.dataset.agentSummaryAction;
   if (page) showPage(page);
-  if (action) runAgentControlAction(action);
+  if (action) runAgentControlAction(action, { target: button.dataset.agentSummaryScope || "selected" });
 });
 dependencyButtons.forEach((button) => button.addEventListener("click", () => runDependencyAction(button.dataset.dependencyAction)));
 // The viewer rebuild (textContent over the bounded log window plus the

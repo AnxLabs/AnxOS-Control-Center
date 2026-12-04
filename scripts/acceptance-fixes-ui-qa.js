@@ -29,6 +29,18 @@
 //   A9 a required input in Advanced options (bot token, project .zip, media
 //      folder) opens it when the template is chosen, and a missing one is
 //      shown and focused instead of hidden inside the closed section
+// Found by the Build 219 RC5 acceptance in the installed app:
+//   A10 the Local AnxHost Agent card acts on this PC, whichever computer is
+//       selected
+//   A11 right after another computer is selected, Agent Control neither shows
+//       nor acts on the one selected before
+//   A12 the CPU, latency and uptime of an Agent that is down are never 0
+//   A13 cancelling New Folder or New File says nothing; an unusable name is
+//       refused in the dialog, which stays open
+//   A14 a page opens at its top; dialog text stays clear of the close button; a
+//       download whose size nobody gave reads "size unknown"
+//   A15 "Restore AnxHost Helper" is offered after sign-in, without opening
+//       Agent Control
 // Set ACCEPTANCE_QA_SHOTS=<dir> to keep screenshots. ANX_QA_APP_ROOT runs
 // these checks against another checkout (used to show they fail before the
 // fixes).
@@ -436,10 +448,192 @@ async function main() {
       console.log("PASS A9 a missing required input is shown and focused, never left inside closed Advanced options");
     });
 
+    // A10-A15 (Build 219 RC5 acceptance)
+    await check("A10", async () => {
+      // Nothing here may reach this PC's real startup task.
+      await app.evaluate(({ ipcMain }) => {
+        globalThis.__qaAgentCalls = [];
+        for (const name of ["start", "stop", "restart"]) {
+          ipcMain.removeHandler(`agentControl:${name}`);
+          ipcMain.handle(`agentControl:${name}`, () => { globalThis.__qaAgentCalls.push(name); return {}; });
+        }
+      });
+      await page.evaluate(async () => { await selectNode("lab"); window.showPage("agent-control"); await refreshAgentControl({ includeConfig: true }); });
+      await waitFor(page, () => agentControlState?.selectedNodeId === "lab" && Boolean(agentControlState.local), null, "an Agent Control reply for Lab", 30000);
+      const clicked = await page.evaluate(() => {
+        // This PC's Agent is set up but stopped, as it was in acceptance.
+        const local = agentControlState.local;
+        Object.assign(local, { running: false, state: "Offline", runtime: { ...(local.runtime || {}), connected: false, reachable: false, serviceState: "stopped" }, service: { ...(local.service || {}), supported: true, installed: true, valid: true, enabled: true, active: false, state: "ready" } });
+        renderAgentBeginnerSummary(agentControlState);
+        const card = [...document.querySelectorAll("[data-agent-beginner-summary] .agent-summary-card")].find((entry) => entry.textContent.includes("Local AnxHost Agent"));
+        const button = card?.querySelector('[data-agent-summary-action="start"]');
+        button?.click();
+        return { found: Boolean(button), card: card?.textContent || "" };
+      });
+      assert.ok(clicked.found, `the card offers to start this PC's stopped Agent (${clicked.card})`);
+      await page.waitForTimeout(2500);
+      await shot(page, "a10-local-card");
+      const calls = await app.evaluate(() => globalThis.__qaAgentCalls);
+      assert.deepStrictEqual(calls, ["start"], "Start on the Local AnxHost Agent card starts this PC's Agent while Lab is selected");
+      console.log("PASS A10 the Local AnxHost Agent card acts on this PC while another computer is selected");
+    });
+
+    await check("A11", async () => {
+      await page.evaluate(async () => { await selectNode("lab"); window.showPage("agent-control"); await refreshAgentControl({ includeConfig: true }); });
+      const labUrl = agent.url.replace(/^https?:\/\//, "");
+      await waitFor(page, (url) => [...document.querySelectorAll('[data-agent-control-field="url"]')].some((field) => field.textContent.includes(url)), labUrl, "Lab's address in Agent Control", 30000);
+      const read = (nodeId) => page.evaluate((id) => {
+        // Read in the same task as the switch, before any reply can arrive.
+        selectNode(id);
+        return {
+          target: (() => { const target = getAgentControlOverviewTarget(); return target?.nodeId || target?.targetType || null; })(),
+          fields: [...document.querySelectorAll("[data-agent-control-field]")].map((field) => field.textContent),
+        };
+      }, nodeId);
+      const vps = await read("vps");
+      assert.ok(!vps.fields.some((text) => text.includes(labUrl)), `Lab's address is gone once VPS is selected (${vps.fields.join(" | ")})`);
+      assert.notStrictEqual(vps.target, "lab", "a click right after the switch cannot reach Lab");
+      await waitFor(page, () => agentControlState?.selectedNodeId === "vps", null, "an Agent Control reply for VPS", 60000);
+      await shot(page, "a11-vps");
+      const host = await read("application-host");
+      assert.notStrictEqual(host.target, "vps", "a click right after switching to this PC cannot reach VPS");
+      console.log("PASS A11 Agent Control leaves the computer selected before at once");
+    });
+
+    await check("A12", async () => {
+      // The app itself is selected and this PC's Agent is down: nothing about it
+      // was measured.
+      await page.evaluate(async () => { await selectNode("application-host"); window.showPage("agent-control"); await refreshAgentControl({ includeConfig: true }); });
+      await waitFor(page, () => agentControlState?.selectedNodeId === "application-host" && Boolean(agentControlState.local?.runtime), null, "an Agent Control reply for this PC", 60000);
+      const shown = await page.evaluate(() => {
+        const runtime = agentControlState.local.runtime;
+        return {
+          runtime: { reachable: runtime.reachable, cpu: runtime.cpu.usagePercent, latency: runtime.latencyMs, uptime: runtime.uptimeSeconds },
+          text: document.querySelector('.page[data-page="agent-control"]')?.innerText || "",
+        };
+      });
+      await shot(page, "a12-offline");
+      assert.deepStrictEqual(shown.runtime, { reachable: false, cpu: null, latency: null, uptime: null }, "nothing was measured, so nothing is 0");
+      const zero = shown.text.split("\n").find((line) => /^(0(\.0)?\s?%|0 ms|0 ?s)$/.test(line.trim()));
+      assert.strictEqual(zero, undefined, `an Agent that is down shows no measured zeros (${zero})`);
+      console.log("PASS A12 an Agent that is down shows no 0% CPU, 0 ms or 0 s");
+    });
+
+    await check("A13", async () => {
+      const dialogs = await page.evaluate(async () => {
+        const seen = [];
+        const original = window.showToast;
+        window.showToast = (message, tone) => { seen.push(String(message)); return original(message, tone); };
+        const wasConnected = filesConnectionState.connected;
+        filesConnectionState.connected = true;
+        const result = {};
+        try {
+          for (const [name, open] of [["folder", createRemoteFolder], ["file", createRemoteFile]]) {
+            const done = open();
+            const overlay = [...document.querySelectorAll(".app-modal-backdrop")].at(-1);
+            overlay.querySelector("[data-prompt-value]").value = "a/b";
+            overlay.querySelector("[data-prompt-ok]").click();
+            await Promise.resolve();
+            const open2 = overlay.isConnected;
+            const message = overlay.querySelector(".settings-field-error")?.textContent || "";
+            overlay.querySelector(".settings-actions [data-prompt-cancel]")?.click();
+            await done;
+            result[name] = { stayedOpen: open2, message };
+          }
+        } finally {
+          filesConnectionState.connected = wasConnected;
+          window.showToast = original;
+        }
+        return { ...result, toasts: seen };
+      });
+      for (const name of ["folder", "file"]) {
+        assert.ok(dialogs[name].stayedOpen && /without \//.test(dialogs[name].message), `an unusable ${name} name is refused in the dialog (${JSON.stringify(dialogs[name])})`);
+      }
+      assert.deepStrictEqual(dialogs.toasts, [], "cancelling raises no warning");
+      console.log("PASS A13 New Folder and New File refuse a bad name in place and cancel silently");
+    });
+
+    await check("A14", async () => {
+      const top = await page.evaluate(async () => {
+        const scroller = document.querySelector(".main-content");
+        window.showPage("settings");
+        await new Promise((resolve) => setTimeout(resolve, 600));
+        scroller.scrollTop = 500;
+        const before = scroller.scrollTop;
+        window.showPage("agent-control");
+        return { before, after: scroller.scrollTop };
+      });
+      assert.ok(top.before > 0, "the page could be scrolled");
+      const problems = top.after === 0 ? [] : [`the next page opened at ${top.after} px, not at its top`];
+      const node = { id: "lab", displayName: "Lab" };
+      const dialogs = await page.evaluate(async (source) => {
+        const openers = {
+          plan: () => createMarketplaceInstallPlanDialog({ id: "qa", displayName: "Minecraft Paper with a long display name" }, { downloads: [{ fileName: "server.jar", type: "direct", size: 0, url: "https://example.invalid/server.jar" }] }, { nodeLabel: "Lab" }),
+          restart: () => createRestartScheduleDialog({ instance: { id: "qa", displayName: "Survival" } }),
+          guide: () => openFirstServerGuide(),
+          transfer: () => createWorkloadTransferTargetDialog({ sourceNode: source, targetNodes: [{ id: "vps", displayName: "VPS" }], instanceLabel: "Survival", defaultTargetInstanceId: "survival" }),
+          access: () => createPublicAccessServiceModal({ id: "playit", name: "Playit.gg" }, {}),
+        };
+        const result = {};
+        for (const [name, open] of Object.entries(openers)) {
+          const before = new Set(document.querySelectorAll(".app-modal-backdrop"));
+          open();
+          await new Promise((resolve) => setTimeout(resolve, 200));
+          const overlay = [...document.querySelectorAll(".app-modal-backdrop")].find((entry) => !before.has(entry));
+          const close = overlay?.querySelector(".app-modal__close");
+          const box = close?.getBoundingClientRect();
+          const overlaps = [];
+          overlay?.querySelectorAll(".app-modal__header *").forEach((element) => {
+            const range = document.createRange();
+            range.selectNodeContents(element);
+            for (const rect of range.getClientRects()) {
+              if (rect.width && rect.right > box.left && rect.left < box.right && rect.bottom > box.top && rect.top < box.bottom) overlaps.push(element.textContent.slice(0, 40));
+            }
+          });
+          // Stacked: the title starts below the eyebrow, not beside it.
+          const parts = [...(overlay?.querySelectorAll(".app-modal__header > *") || [])].map((element) => element.getBoundingClientRect());
+          result[name] = { opened: Boolean(close), overlaps, stacked: parts.every((rect, index) => !index || rect.top >= parts[index - 1].bottom - 1), text: overlay?.innerText || "" };
+          close?.click();
+          await new Promise((resolve) => setTimeout(resolve, 100));
+        }
+        return result;
+      }, node);
+      for (const [name, state] of Object.entries(dialogs)) {
+        assert.ok(state.opened, `the ${name} dialog opened`);
+        if (state.overlaps.length) problems.push(`the ${name} dialog's text is under its close button (${state.overlaps.join(" | ")})`);
+        if (!state.stacked) problems.push(`the ${name} dialog's title and text are side by side`);
+      }
+      if (!/size unknown/.test(dialogs.plan.text)) problems.push("the plan shows a size nobody gave as 0 B");
+      assert.deepStrictEqual(problems, []);
+      console.log("PASS A14 pages open at the top; dialog text clears the close button; an unknown size says so");
+    });
+
+    await check("A15", async () => {
+      await app.evaluate(({ ipcMain }) => {
+        globalThis.__qaStatusCalls = [];
+        ipcMain.removeHandler("agentControl:status");
+        ipcMain.handle("agentControl:status", (_, payload = {}) => {
+          globalThis.__qaStatusCalls.push(payload);
+          return { helperRestore: { needed: true, reason: "stopped" } };
+        });
+      });
+      await page.evaluate(() => { window.showPage("dashboard"); });
+      await page.reload();
+      await waitFor(page, () => securityState?.localOwnerAuthenticated === true, null, "signed in again", 60000);
+      await waitFor(page, () => notificationState.items.some((item) => item.dedupKey === "agent:helper-restore"), null, "the Restore AnxHost Helper offer", 20000);
+      const offer = await page.evaluate(() => ({ page: getActivePageName(), item: notificationState.items.find((item) => item.dedupKey === "agent:helper-restore") }));
+      assert.notStrictEqual(offer.page, "agent-control", "the offer came without opening Agent Control");
+      assert.match(offer.item.message, /could not start it again/, "it says the Helper is stopped");
+      assert.deepStrictEqual(offer.item.actions, ["restoreHelper"]);
+      const calls = await app.evaluate(() => globalThis.__qaStatusCalls.filter((payload) => payload?.only === "helper-restore").length);
+      assert.strictEqual(calls, 1, "it is asked once per launch");
+      console.log("PASS A15 Restore AnxHost Helper is offered after sign-in");
+    });
+
     const unexpected = errors.filter((message) => !/ResizeObserver loop/.test(message));
     if (unexpected.length) failures.push(`renderer errors: ${unexpected.join(" | ")}`);
     if (failures.length) throw new Error(`${failures.length} check(s) failed:\n  ${failures.join("\n  ")}`);
-    console.log(`Acceptance fixes UI QA: ${only.size || 9} checks passed. Screenshots: ${shotsDir}`);
+    console.log(`Acceptance fixes UI QA: ${only.size || 15} checks passed. Screenshots: ${shotsDir}`);
   } finally {
     await Promise.race([app.close().catch(() => {}), new Promise((resolve) => setTimeout(resolve, 15000))]);
     await agent.stop().catch(() => {});

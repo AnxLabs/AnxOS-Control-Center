@@ -711,6 +711,16 @@ function declares(body, property, valuePattern) {
     });
     sandbox.renderPublicAccessSnapshot(running);
     assert.strictEqual(sandbox.fields.publicAccessServices, "1 service", "a detected tunnel is still counted");
+
+    // Build 219 RC5 acceptance: with two tunnels online Home said "1 active".
+    const tunnel = (port) => ({ id: `t${port}`, publicAddress: `mc.gl.at.ply.gg:${port}`, localPort: String(port) });
+    const two = await buildPublicAccessSnapshot({
+      runCommand: async () => ({ ok: false, errorCode: "ENOENT", stdout: "", stderr: "" }),
+      getPlayitSnapshot: async () => ({ installed: true, running: true, connected: true, tunnelAddress: "mc.gl.at.ply.gg:12345", localPort: "25565", tunnels: [tunnel(12345), tunnel(23456), { id: "pending" }] }),
+      platform: "linux",
+    });
+    sandbox.renderPublicAccessSnapshot(two);
+    assert.strictEqual(sandbox.fields.dashboardPublicAccessDetail, "2 services · 2 active", "every tunnel with an address is counted, a pending one is not");
   });
 
   // -------------------------------------------------------------------------

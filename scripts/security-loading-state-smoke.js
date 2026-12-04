@@ -54,6 +54,7 @@ async function runScenario({ status, dashboard }) {
     renderSecurityState: () => renders.push(context.securityDashboardState),
     markSecurityStatusLoaded: () => {},
     refreshSettingsPermissions: () => Promise.resolve(),
+    checkHelperRestoreOnce: () => Promise.resolve(),
     syncSecurityEventNotifications: () => {},
     isOwnerWorkspaceAuthorized: () => false,
     refreshOwnerWorkspace: () => Promise.resolve(),

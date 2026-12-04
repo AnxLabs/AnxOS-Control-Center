@@ -873,7 +873,10 @@ async function buildPublicAccessSnapshot({ runCommand, getPlayitSnapshot, nodeId
     provider,
     providers: providerStates,
     services: [service],
-    activeTunnels: service.publicAddress ? 1 : 0,
+    activeTunnels: Math.max(
+      service.publicAddress ? 1 : 0,
+      (Array.isArray(playitSnapshot.tunnels) ? playitSnapshot.tunnels : []).filter((tunnel) => tunnel?.publicAddress).length,
+    ),
     connectedProvider: provider.name,
     tunnelStatus: service.status,
     exposureScope: service.exposureScope,
