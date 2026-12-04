@@ -13,7 +13,7 @@ Plan: `PLANS.md` (Build 219 section). Protocol: `AGENTS.md` (ADP).
 | 219-C stage 0 (rename-redirect test) | **Prepared, not run** (`a75feb23`). Waiting for the owner's approval to create, then later delete, the disposable repository. |
 | 219-C stage 2 (production rename) | **Not in Build 219**, as planned. |
 | 219-D Infrastructure readiness | **Complete, read-only** (`4d4289fb`). No machine changed. |
-| 219-E Stabilization and RC preparation | **Local work complete.** Version 219, release notes, known limitations and docs (`7147981a`); gate passed (below). Signed RC1 built (run 46831189524, `5f10940e`), installed and accepted on the owner's PC: **RC1 blocked** by three Build 219 wording defects (below), fixed. Signed RC2 built (run 46956543926, `3de72fe4`) and installed: **RC2 blocked** by one Blueprint editor defect (below), fixed in `bfa655bf`; the Docker totals fix `ab2cf7bf` was added at the owner's request. Signed RC3 built (run 47035289542, `ab2cf7bf`) and installed: **RC3 blocked** by Blueprint editor defects (below), fixed in `7db5ceab` and validated. Signed RC4 built (run 47047711112, `982617f4`), verified and installed: **RC4 blocked** by Blueprint defects (below), fixed in `09760c7d`, `1430e37c` and `273ee4ec`, and validated. Signed RC5 built (run 47264767959, `c9b320fd`) verified and installed: **RC5 blocked** by defects older than Build 219 in how the Local Agent is stopped, restored and shown (below), fixed locally and validated. RC6 needs approval to push and build. |
+| 219-E Stabilization and RC preparation | **Local work complete.** Version 219, release notes, known limitations and docs (`7147981a`); gate passed (below). Signed RC1 built (run 46831189524, `5f10940e`), installed and accepted on the owner's PC: **RC1 blocked** by three Build 219 wording defects (below), fixed. Signed RC2 built (run 46956543926, `3de72fe4`) and installed: **RC2 blocked** by one Blueprint editor defect (below), fixed in `bfa655bf`; the Docker totals fix `ab2cf7bf` was added at the owner's request. Signed RC3 built (run 47035289542, `ab2cf7bf`) and installed: **RC3 blocked** by Blueprint editor defects (below), fixed in `7db5ceab` and validated. Signed RC4 built (run 47047711112, `982617f4`), verified and installed: **RC4 blocked** by Blueprint defects (below), fixed in `09760c7d`, `1430e37c` and `273ee4ec`, and validated. Signed RC5 built (run 47264767959, `c9b320fd`) verified and installed: **RC5 blocked** by defects older than Build 219 in how the Local Agent is stopped, restored and shown (below), fixed in `681ce280` and `15f4306f` and validated. Signed RC6 built (run 47318827275, `2cd6e7d6`) and verified; waiting for "confirmed" to install it. |
 
 ## Repository
 
@@ -750,6 +750,40 @@ from RC6 to something newer to see "servers saved" for real.
 - `acceptance-fixes-ui-qa` timed out twice in its setup, at the first page reload: once
   on this code and once on the RC5 code, each time on the first run of that code while
   the PC was busy. It has passed every run since. The cause was not found.
+
+## RC6 (signed): run 47318827275, commit `2cd6e7d6`
+
+The owner approved the push and RC6 on 2026-12-04. `dev` was fast-forwarded
+`c9b320fd..2cd6e7d6` (4 commits: the RC5 record, the Helper stop and restore, the
+acceptance fixes, docs) and built by `windows-release.yml` (workflow_dispatch; publish
+skipped, nothing released). All jobs green: static validation, RC validation (454/454
+on Linux), Windows (signed), Linux.
+
+| Artifact | SHA-256 |
+| --- | --- |
+| `AnxOS-Control-Center-Setup-2.0-build219.exe` (441,669,824 bytes) | `526858d4be7124d3f5d42e0d9eeb48e03b1ba451b16cf456333d9b6d1e096245` |
+| `AnxOS-Control-Center-2.0-build219-portable.exe` (439,921,792 bytes) | `dfb760ac8d6a9d1dd4594636d2e0af973dda5d16cd0aa28c1d593a620ee2a200` |
+| `AnxOS-Control-Center-2.0-build219.deb` | `91430097e946968c3aaa0a1b781bb926b880c18e2b374d167e417bc0be34625b` |
+| `AnxOS-Control-Center-2.0-build219.AppImage` | `228201030dc5e1f325eae763c5ce94b8f6b22209237ef00c37a8a5bb4282c2ec` |
+| `AnxOS-Agent-2.0-build219.deb` | `7f5e947b672de3bdc582eb23356933cd451ee5ca4a4ead7e5e8a731eac381748` |
+| `latest.yml` | `642c227e961e40a81ded1d4b9d6008efb96d5dec9c908772eae784605b9cbb02` |
+
+- Setup and portable: Authenticode Valid, timestamped, `CN=Anjo ROSIMO, O=Anjo ROSIMO`,
+  issuer Microsoft ID Verified CS AOC CA 04 (as RC5). The chain builds with an online
+  revocation check.
+- Setup is 11,928 bytes larger than RC5's. `latest.yml` matches Setup's SHA-512 and
+  size; `latest-linux.yml` matches the AppImage and `.deb`. The Agent's `.sha256` file
+  matches the package.
+- Agent package against published Build 218 (WSL Ubuntu 24.04): as RC5, plus
+  `src/shared/agentStopRequest.js`. Maintainer scripts, unit, sudoers rule,
+  `agent.env.example`, launcher and Node runtime are byte-identical; nothing removed; no
+  CR byte in any text file. `agent-release.json` reports `2.0-build219` from `2cd6e7d6`,
+  clean tree. `verify-packaged-app.js` found no unresolved require in the desktop `.deb`.
+- Downloaded to `%LOCALAPPDATA%\AnxHost-RC\build219-rc6-run47318827275`.
+
+Acceptance should also cover: Setup's warning about servers (this PC's RC5 Helper can't
+be asked to stop), Stop and Restart of the real Helper from Agent Control with the new
+graceful stop, and the Restore AnxHost Helper offer.
 
 ## Deferred, honestly
 
