@@ -13,7 +13,7 @@ Plan: `PLANS.md` (Build 219 section). Protocol: `AGENTS.md` (ADP).
 | 219-C stage 0 (rename-redirect test) | **Prepared, not run** (`a75feb23`). Waiting for the owner's approval to create, then later delete, the disposable repository. |
 | 219-C stage 2 (production rename) | **Not in Build 219**, as planned. |
 | 219-D Infrastructure readiness | **Complete, read-only** (`4d4289fb`). No machine changed. |
-| 219-E Stabilization and RC preparation | **Local work complete.** Version 219, release notes, known limitations and docs (`7147981a`); gate passed (below). Signed RC1 built (run 46831189524, `5f10940e`), installed and accepted on the owner's PC: **RC1 blocked** by three Build 219 wording defects (below), fixed. Signed RC2 built (run 46956543926, `3de72fe4`) and installed: **RC2 blocked** by one Blueprint editor defect (below), fixed in `bfa655bf`; the Docker totals fix `ab2cf7bf` was added at the owner's request. Signed RC3 built (run 47035289542, `ab2cf7bf`) and installed: **RC3 blocked** by Blueprint editor defects (below), fixed in `7db5ceab` and validated. Signed RC4 built (run 47047711112, `982617f4`), verified and installed: **RC4 blocked** by Blueprint defects (below), fixed in `09760c7d` and validated. Waiting for approval to push and build RC5. |
+| 219-E Stabilization and RC preparation | **Local work complete.** Version 219, release notes, known limitations and docs (`7147981a`); gate passed (below). Signed RC1 built (run 46831189524, `5f10940e`), installed and accepted on the owner's PC: **RC1 blocked** by three Build 219 wording defects (below), fixed. Signed RC2 built (run 46956543926, `3de72fe4`) and installed: **RC2 blocked** by one Blueprint editor defect (below), fixed in `bfa655bf`; the Docker totals fix `ab2cf7bf` was added at the owner's request. Signed RC3 built (run 47035289542, `ab2cf7bf`) and installed: **RC3 blocked** by Blueprint editor defects (below), fixed in `7db5ceab` and validated. Signed RC4 built (run 47047711112, `982617f4`), verified and installed: **RC4 blocked** by Blueprint defects (below), fixed in `09760c7d`, `1430e37c` and `273ee4ec`, and validated. Waiting for approval to push and build RC5. |
 
 ## Repository
 
@@ -588,15 +588,61 @@ computer.
   `mixed-version-215-agent-ui-qa` and the screenshot and performance scripts.
   `rc:validate` was not rerun in full.
 
-**Product defect found, older than Build 219, not fixed.** With "This PC" (the
-application host) as the target, the Marketplace disk check
-(`assertProviderInstallDiskSpace`) asks the configured Agent address for disk
-space instead of reading this PC's disk. Reproduced with no Agent answering: the
-check returns `DISK_SPACE_CHECK_UNAVAILABLE`. From the code, that stops a
-modpack install on "This PC", and View Install Plan can't report disk space.
-Blueprints read this PC's disk themselves. The guard lists this caller as known:
-refused and printed, but it doesn't fail the suite. Remove it from
-`KNOWN_PRODUCT_CALLERS` when the product is fixed.
+The guard also caught a product defect, fixed next.
+
+### The app's own entry as a target (2026-12-03, fixed for RC5)
+
+"Windows Desktop" is the app itself (`application-host`). "This PC" is the
+Local Agent, a different computer in AnxHost. An earlier version of this section
+mixed them up and said modpack installs on "This PC" were stopped. They weren't:
+Add Server refuses "Windows Desktop" by design, and "This PC" uses its Agent.
+
+1. **The Marketplace disk check asked an Agent** (older than Build 219). With
+   "Windows Desktop" as the target, View Install Plan asked 127.0.0.1:47131 for
+   disk space. It reported "not available" without a Local Agent, and reached an
+   unrelated one when there was one. `getSystemStats` now answers from this PC's
+   disk when the target is the app itself. A connection test always asks the
+   Agent: with a blank address, the first version of this fix let a wrong token
+   pass (found in review, has a check that failed first).
+2. **Blueprints offered "Windows Desktop"** (new in Build 219). From the code,
+   its servers would have been created on the Local Agent, or failed without one,
+   while name checks, backups and clean-up read the app's own list. The plan now
+   refuses it with `AGENT_REQUIRED`, reads nothing for it, and says what to do.
+
+`blueprint-smoke` P12 and D15, `blueprints-ui-qa` B5 and
+`marketplace-provider-disk-preflight-smoke` failed on the old code. B5 used to
+drive Configure and Approve on "Windows Desktop"; those checks are in B13 now, on
+a computer with an Agent. The guard's exception for this caller is gone, and
+`local-agent-isolation-smoke` L6 checks that no caller is excused.
+
+Not changed: only the screen refuses a Marketplace install on "Windows Desktop".
+The main process doesn't.
+
+### Console menus disabled by every log refresh (2026-12-03, fixed for RC5)
+
+`qa:release` failed once at `anxhost-theme-ui-qa` T3: the Stream and Lines menus
+on a server's Console tab measured 4.17 contrast in the dark theme (AA is 4.5).
+T3 had passed 11 times before, so it looked random. A probe of the running app
+showed the cause: both menus were disabled for every background log request (every
+two seconds), and every control fades over 140 ms. T3 measured one halfway.
+
+The defect is older than Build 219 (it is in `v2.0-build218`). The menus now stay
+enabled. A choice made during a request used to be impossible, and would have been
+ignored, so `refreshInstanceLogs` loads it when the request ends, also while the
+view is paused. `server-view-ui-qa` V10 fails on the old code (10 disabled changes
+in 3 refreshes) and on a fix that only keeps the menus enabled. T3 is unchanged.
+
+### Final validation for RC5 (2026-12-03, on )
+
+- : 453/453. : 161/161. The real Local
+  Agent refused 0 requests across both.
+-  49/49,  20/20,  10/10
+  (the last one isn't in the release tier).
+- Two earlier  runs stopped. One was T3, above. The other was
+   A2 (1 snapshot read in 7 s, 2 needed), while other
+  programs kept the PC busy. Alternated with the committed code (), A2
+  passed 5 of 5 runs with these changes and 4 of 5 without. No cause in the
+  product was found. The check is unchanged.
 
 ## Deferred, honestly
 

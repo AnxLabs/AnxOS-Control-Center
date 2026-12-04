@@ -19,6 +19,8 @@ Build 219 makes your infrastructure reusable. A Blueprint describes a whole setu
 - **The Sharing page could show Playit's address for AnxHost Relay** (Build 218 and earlier).
 - **The sidebar could overflow a short window** now that it has one more entry.
 - **Docker's Stopped, Images and Volumes totals** always showed "—" for computers connected through their Agent. They show the real numbers, and "—" only when a total couldn't be read.
+- **View Install Plan couldn't show free disk space** for the AnxHost app's own entry ("Windows Desktop") when no Local Agent was running. It reads this PC's disk now.
+- **The Stream and Lines menus on a server's Console tab** dimmed and were disabled for a moment every two seconds, each time the log refreshed. They stay usable now.
 - **Selecting text in a window and letting go outside it** closed the window and lost what you had typed. Only a click on the background closes it now.
 
 ## Security
@@ -30,7 +32,7 @@ Build 219 makes your infrastructure reusable. A Blueprint describes a whole setu
 
 ## Known limitations
 
-- A Blueprint deploys to one computer at a time.
+- A Blueprint deploys to one computer at a time, and that computer needs an Agent. To use the PC that runs AnxHost, set up its Local Agent in Agent Control.
 - AnxHost Relay is Experimental and hasn't been tested on the internet yet; public game traffic uses the game's own protocol, which usually isn't encrypted.
 - Docker-based Blueprints need Docker already installed on the computer.
 - Sign-up confirmation and password-reset emails still open pages on `anxoscontrolcenter.org`.

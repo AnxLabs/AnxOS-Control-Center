@@ -57,7 +57,7 @@ The plan reads the chosen computer and classifies each finding:
 
 | Kind | Examples | Effect |
 | --- | --- | --- |
-| Block | Agent unreachable or read-only, platform or architecture unsupported, Docker missing (never installed for you), a server name or port already taken, the computer's servers can't be read, not enough memory or disk, the same Blueprint already deploying | Deploy stays disabled |
+| Block | The app's own entry ("Windows Desktop"), which has no Agent (`AGENT_REQUIRED`), Agent unreachable or read-only, platform or architecture unsupported, Docker missing (never installed for you), a server name or port already taken, the computer's servers can't be read, not enough memory or disk, the same Blueprint already deploying | Deploy stays disabled |
 | Approve | Minecraft EULA, a secret to type, a missing dependency AnxHost would install with its existing installer | Must be ticked or typed in Configure |
 | Warn | Memory or disk tight, containers that couldn't be read, local network only, existing workloads on the computer (listed, never touched) | Acknowledged in Approve |
 
@@ -96,12 +96,14 @@ boundary.
 
 ## Tests
 
-`blueprint-smoke` M1–M12 (format and validation), P1–P8 (planning), S1–S5
-(library), D1–D5 (deployment, partial success, cancel, recovery);
-`blueprints-ui-qa` B1–B8 in the real app (release tier).
+`blueprint-smoke` M1–M16 (format and validation), P1–P12 (planning), S1–S6
+(library), D1–D15 (deployment, partial success, cancel, recovery);
+`blueprints-ui-qa` B1–B14 in the real app (release tier).
 
 ## Limits (Build 219)
 
+- The computer needs an Agent. On the PC that runs AnxHost, that is its Local
+  Agent, not the app's own entry.
 - One computer per deployment; no multi-computer Blueprints (Build 220 fleet
   work is out of scope).
 - A deployment installs; it doesn't keep servers in sync with a later edit of

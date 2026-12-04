@@ -1693,6 +1693,39 @@ Use this section to accumulate verified project knowledge over time. Add entries
   isolated. Log the caller's stack when a guard refuses something. It separated
   test leaks from a product defect that had looked like the same noise.
 
+### 2026-12-03 — The app's own entry was treated as a computer with an Agent
+
+- **Problem:** With "Windows Desktop" (the app itself) selected, the Marketplace
+  disk check asked whatever Agent answered on 127.0.0.1:47131. Blueprints offered
+  the same entry as a target, although Add Server refuses it.
+- **Cause:** That target is `{ backendMode: "local" }` with no address, and a
+  missing address means "the default Agent" in `agentClient`. Blueprints was
+  written against the list of computers, not against Add Server's rule for which
+  of them can take a server. B5 even used the entry as its example of a good one.
+- **Resolution:** `getSystemStats` reads this PC's disk for that target, and the
+  plan refuses it (`AGENT_REQUIRED`). The first version also answered for a
+  connection test with a blank address, so a wrong token would have passed.
+  `testConnection` now always names the Agent it tests.
+- **Lesson:** A new way to create something must reuse the rule of the existing
+  way for where it may go. "No address" must not mean both "this app" and "the
+  default Agent". Before a shared call answers without a request, read every
+  caller: one that uses it to prove a connection must never get a local answer.
+
+### 2026-12-03 — A contrast check that failed once in 12 runs was a real flicker
+
+- **Problem:** `anxhost-theme-ui-qa` T3 failed once on the Console tab's Stream
+  and Lines menus (contrast 4.17), after 11 passes.
+- **Cause:** Every background log refresh disabled both menus, every two seconds.
+  Controls fade over 140 ms, so the menus visibly dimmed and came back. T3
+  measured them halfway.
+- **Resolution:** Background refreshes no longer disable them, and a choice made
+  during a refresh is loaded when it ends (`server-view-ui-qa` V10).
+- **Lesson:** Background work must not disable or restyle controls the user may be
+  using. When a "busy" flag only prevented a change from being lost, replace it
+  with handling the change, and test that change with polling paused. Before
+  calling a visual check flaky, sample the element in the running app over several
+  refreshes.
+
 ## Future Improvements
 
 Keep optional ideas separate from active work. An item in this list is not authorization to implement it.
