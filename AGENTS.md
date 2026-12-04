@@ -1758,6 +1758,34 @@ Use this section to accumulate verified project knowledge over time. Add entries
     A new one helps only from the next update on, so say that to users.
   - Never delete a "needs repair" marker until the thing works, not merely exists.
 
+### 2026-12-04 — Build 219 RC6 acceptance: "unmeasured" shown as a finding
+
+- **Problem:**
+  - After a switch of computer, Agent Control called a healthy Agent "Degraded" for
+    several seconds. RC6's own fix for showing the previous computer caused it.
+  - The Blueprint review promised "Nothing is published to the internet" for ports
+    that a computer with a public address exposes to everyone.
+  - A stopped Agent went on reading "Running".
+- **Cause:**
+  - The status reply for one computer also lists the others, unmeasured, in the same
+    shape as a measured result. The fix read those records as facts.
+  - The review described what AnxHost does (no firewall or router change), not what the
+    user gets (a process or `docker -p` listening on every address).
+  - A cache meant to bridge a brief interruption also bridged a deliberate stop, and a
+    poll already in flight could put the old reading back.
+- **Resolution:** No reply for this computer means "Checking...". The review says who can
+  connect. Actions drop the cache, and replies requested before an action finished are
+  ignored. A16 to A19, S7 and P1 fail without their fixes.
+- **Lesson:**
+  - Before showing a field from a reply, check that the reply measured it. "Not asked"
+    and "asked, and bad" must never share a shape.
+  - A security statement describes who can reach the thing, not which settings the app
+    left alone. Test it against a computer with a public address.
+  - After an action that changes state, discard every read that started before it ended,
+    and force that order in the test. A race test that passes once proves little.
+  - When printing a config file for diagnosis, list the keys to show. A redaction list
+    misses the key you didn't think of (here `agentToken` beside `token`).
+
 ## Future Improvements
 
 Keep optional ideas separate from active work. An item in this list is not authorization to implement it.

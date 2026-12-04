@@ -7,7 +7,7 @@ Build 219 makes your infrastructure reusable. A Blueprint describes a whole setu
 ## Added
 
 - **Blueprints.** A new Blueprints page under Run. Start from an example (Minecraft community server, Valheim with nightly backups, a monitoring stack, a website with uptime monitoring), build your own, or save servers you already have as a Blueprint. Blueprints can be edited, duplicated, renamed, exported and imported.
-- **Deploy a Blueprint step by step.** Choose a computer, review what AnxHost found there (free memory and disk, ports in use, Docker, existing servers), type any passwords the servers need, accept the Minecraft EULA if asked, and approve. Servers install one at a time in the right order, with their backup schedules.
+- **Deploy a Blueprint step by step.** Choose a computer, review what AnxHost found there (free memory and disk, ports in use, Docker, existing servers), see who could connect to the servers, type any passwords they need, accept the Minecraft EULA if asked, and approve. Servers install one at a time in the right order, with their backup schedules.
 - **Recovery that tells the truth.** If one server fails, the others stay installed and the ones that depend on it are skipped; Retry installs only what's missing. Cancel stops at the next safe point. Removing a deployment keeps its servers unless you choose otherwise and confirm twice. Generated passwords are shown once and never saved to a file.
 - **AnxHost Relay (Experimental).** Network › Sharing now shows the state of a public gateway you run yourself on AnxNet, and the address of each server shared through it. It is off until you set one up; AnxHost doesn't host, rent or pay for a gateway. See `docs/anxhost/SELF_HOSTED_EDGE.md`.
 
@@ -21,13 +21,14 @@ Build 219 makes your infrastructure reusable. A Blueprint describes a whole setu
 - **The Sharing page could show Playit's address for AnxHost Relay** (Build 218 and earlier).
 - **Stopping the AnxHost Helper on Windows ended its servers without saving.** Stop and Restart in Agent Control, and AnxHost Setup, now ask the Helper to stop its servers properly first. Setup tells you when an older Helper can't.
 - **Restore AnxHost Helper wasn't offered** when Setup had left the Helper stopped. It is offered after you sign in, and only asks for administrator approval if Windows needs it.
-- **Agent Control mixed up computers.** The Local AnxHost Agent card acts on this PC, whichever computer is selected, and switching computers no longer shows the previous one's details. A value nobody measured reads "Unavailable", not 0.
+- **Agent Control mixed up computers.** The Local AnxHost Agent card acts on this PC, whichever computer is selected, and switching computers no longer shows the previous one's details. A value nobody measured reads "Unavailable", not 0. A stopped Agent no longer reads "Running" for a few more seconds.
+- **Restart and Rotate Token for this PC's Agent ask first**, because both stop the servers it runs.
 - **The sidebar could overflow a short window** now that it has one more entry.
 - **Docker's Stopped, Images and Volumes totals** always showed "—" for computers connected through their Agent. They show the real numbers, and "—" only when a total couldn't be read.
 - **View Install Plan couldn't show free disk space** for the AnxHost app's own entry ("Windows Desktop") when no Local Agent was running. It reads this PC's disk now.
 - **The Stream and Lines menus on a server's Console tab** dimmed and were disabled for a moment every two seconds, each time the log refreshed. They stay usable now.
 - **Selecting text in a window and letting go outside it** closed the window and lost what you had typed. Only a click on the background closes it now.
-- **Smaller fixes.** Cancelling New Folder or New File no longer shows a warning. Dialog text stays clear of the close button. Pages open at the top. Home counts every Playit tunnel. An install plan says "size unknown" instead of "0 B".
+- **Smaller fixes.** Cancelling New Folder or New File no longer shows a warning. Dialog text stays clear of the close button. Pages open at the top. Home and Sharing count every Playit tunnel. Home suggests installing Docker only when it's missing. Alerts name your computers, and backup retention is explained in words. An install plan says "size unknown" instead of "0 B".
 
 ## Security
 

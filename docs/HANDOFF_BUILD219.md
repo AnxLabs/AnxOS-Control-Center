@@ -13,7 +13,7 @@ Plan: `PLANS.md` (Build 219 section). Protocol: `AGENTS.md` (ADP).
 | 219-C stage 0 (rename-redirect test) | **Prepared, not run** (`a75feb23`). Waiting for the owner's approval to create, then later delete, the disposable repository. |
 | 219-C stage 2 (production rename) | **Not in Build 219**, as planned. |
 | 219-D Infrastructure readiness | **Complete, read-only** (`4d4289fb`). No machine changed. |
-| 219-E Stabilization and RC preparation | **Local work complete.** Version 219, release notes, known limitations and docs (`7147981a`); gate passed (below). Signed RC1 built (run 46831189524, `5f10940e`), installed and accepted on the owner's PC: **RC1 blocked** by three Build 219 wording defects (below), fixed. Signed RC2 built (run 46956543926, `3de72fe4`) and installed: **RC2 blocked** by one Blueprint editor defect (below), fixed in `bfa655bf`; the Docker totals fix `ab2cf7bf` was added at the owner's request. Signed RC3 built (run 47035289542, `ab2cf7bf`) and installed: **RC3 blocked** by Blueprint editor defects (below), fixed in `7db5ceab` and validated. Signed RC4 built (run 47047711112, `982617f4`), verified and installed: **RC4 blocked** by Blueprint defects (below), fixed in `09760c7d`, `1430e37c` and `273ee4ec`, and validated. Signed RC5 built (run 47264767959, `c9b320fd`) verified and installed: **RC5 blocked** by defects older than Build 219 in how the Local Agent is stopped, restored and shown (below), fixed in `681ce280` and `15f4306f` and validated. Signed RC6 built (run 47318827275, `2cd6e7d6`) and verified; waiting for "confirmed" to install it. |
+| 219-E Stabilization and RC preparation | **Local work complete.** Version 219, release notes, known limitations and docs (`7147981a`); gate passed (below). Signed RC1 built (run 46831189524, `5f10940e`), installed and accepted on the owner's PC: **RC1 blocked** by three Build 219 wording defects (below), fixed. Signed RC2 built (run 46956543926, `3de72fe4`) and installed: **RC2 blocked** by one Blueprint editor defect (below), fixed in `bfa655bf`; the Docker totals fix `ab2cf7bf` was added at the owner's request. Signed RC3 built (run 47035289542, `ab2cf7bf`) and installed: **RC3 blocked** by Blueprint editor defects (below), fixed in `7db5ceab` and validated. Signed RC4 built (run 47047711112, `982617f4`), verified and installed: **RC4 blocked** by Blueprint defects (below), fixed in `09760c7d`, `1430e37c` and `273ee4ec`, and validated. Signed RC5 built (run 47264767959, `c9b320fd`) verified and installed: **RC5 blocked** by defects older than Build 219 in how the Local Agent is stopped, restored and shown (below), fixed in `681ce280` and `15f4306f` and validated. Signed RC6 built (run 47318827275, `2cd6e7d6`) verified and installed: **RC6 blocked** by what Agent Control, the Blueprint review, Home and Sharing said (below), fixed in `e0bd3ac5` and `fe08ca34` and validated. RC7 needs approval to push and build. |
 
 ## Repository
 
@@ -784,6 +784,72 @@ on Linux), Windows (signed), Linux.
 Acceptance should also cover: Setup's warning about servers (this PC's RC5 Helper can't
 be asked to stop), Stop and Restart of the real Helper from Agent Control with the new
 graceful stop, and the Restore AnxHost Helper offer.
+
+## RC6 acceptance on the owner's PC (2026-12-04, after "confirmed")
+
+Installed over RC5 with AnxHost Setup, in place. 704 of 704 config files were present and
+none had changed (`agent-process.json` is new), server data was unchanged, the installed
+program's signature is valid, the Helper task is running with no time limit and 3 restarts,
+and the Agent reports `2.0-build219` with the same device ID, Agent ID and credential
+fingerprint. Setup showed its new warning about servers and claimed nothing about saving
+them. Nothing was installed, deployed or accepted on any computer.
+
+**The graceful Helper stop works for real.** With Anxlab selected, Restart on the Local
+AnxHost Agent card restarted this PC's Agent, and its log has the first graceful shutdown
+ever recorded on this PC. Stop from Lifecycle did the same (`stopped: true`), and Start on
+the card started it again with the same identity and no administrator prompt. Anxlab was not
+touched.
+
+**Also passed:** Home, My Servers, a server's Backups, the Blueprint editor and wizard up to
+Deploy, Docker totals (20, 3, 78, 13), Network, Files, Terminal, Backups, Activity, Security,
+Settings, search, the assistant, and close to tray and reopen (same renderer process).
+
+**Blocked by the findings below.** 1 came from RC6's own fix and 2 is new in Build 219. The
+others are older.
+
+1. **Agent Control claimed things nobody had measured.** For several seconds after a switch of
+   computer, a healthy Local Agent read "Degraded, health verification did not succeed" and
+   Anxlab's CPU and RAM read "Not supported". A reply read for one computer doesn't measure the
+   others. The page now says "Checking..." until a reply for this computer arrives.
+2. **The Blueprint review said "Nothing is published to the internet".** Game servers and
+   Docker's ports listen on every address of the computer, so on a rented server with a public
+   address anyone can connect. Review and Approve now say who can connect, and that Docker's
+   ports pass a Linux firewall such as ufw.
+3. **Restart and Rotate Token on this PC's Agent stopped its servers without asking.** Both ask
+   first now, and say so.
+4. **A stopped Agent still read "Running"** for up to 12 s, then "Unknown". The last reading is
+   dropped, a status reply requested before the action finished is ignored, and Task Scheduler's
+   "Ready" reads as Stopped.
+5. **Home suggested Install Docker** until the Docker page had been opened. It does so only
+   after a check found Docker missing.
+6. **Sharing said "1 active" with two tunnels online.** RC6 had fixed only Home.
+7. Small ones: a raw code (`backup_age_exceeds_max_age_days`) in Backups, alerts that named a
+   computer by its internal ID, and Rotate Token showing a client count as "Agent ID".
+
+**Checks.** `acceptance-fixes-ui-qa` A16 to A19, `agent-control-foreign-task-stop-smoke` S7,
+`blueprint-smoke` P1 and `sharing-fixes-smoke` visual-sharing-5. Each was run against the code
+without its fix and failed there. The first version of fix 4 failed A17: the page polls every 3 s, and a reply already on its way put "Running" back. A17 now forces that case.
+
+**Cause found for the timeout noted above.** `acceptance-fixes-ui-qa` reloaded the page during
+the app's first load, which aborts it (`renderer-fail-load` code -3). It waits for the first
+load now.
+
+**Seen, not changed:** the administrator PowerShell window is visible during Setup's Helper
+step (as in Build 218), the wizard focuses the first computer instead of the chosen one, and
+Docker details read Health "Unavailable" for a healthy container.
+
+**Not verified for real:** Restore AnxHost Helper, and "servers saved" with a server running or
+through Setup. The update from RC6 to RC7 is the first one where Setup can ask the Helper to stop.
+
+### Validation for RC7 (2026-12-04)
+
+- `npm run rc:validate`: 454/454. `npm run qa:release`: 161/161 (including
+  `acceptance-fixes-ui-qa` 19/19). The real Local Agent refused 0 requests across both.
+  `git diff --check` is clean.
+- `blueprints-ui-qa`: 20/20.
+- `build215-ui-qa` (not part of either gate) could not run: it needs a Docker test container,
+  and Docker wasn't running on this PC.
+- Setup was not changed, so its own checks were not repeated beyond those in the gates.
 
 ## Deferred, honestly
 
