@@ -1786,6 +1786,27 @@ Use this section to accumulate verified project knowledge over time. Add entries
   - When printing a config file for diagnosis, list the keys to show. A redaction list
     misses the key you didn't think of (here `agentToken` beside `token`).
 
+### 2026-12-04 — Build 219 RC7 acceptance: fixes that covered only where they were seen
+
+- **Problem:** Three RC7 fixes held only in part. After a switch, Agent Control cleared its
+  fields but kept the previous computer's Compatibility card and green dot. A stopped Agent read
+  "Running" until the next reply. Home still said "1 active" for two tunnels.
+- **Cause:**
+  - The fix reset the elements named in the finding, not everything that makes a claim about
+    the computer.
+  - The tunnel count was fixed in code that runs on the Agent. The owner's Agent is one build
+    older, and its reply carried the full list beside the wrong count.
+- **Resolution:** One function clears every claim, and it is used after a switch and after an
+  action. The desktop counts from the list. A16, A17 and `public-access-smoke` fail on RC7.
+- **Lesson:**
+  - After fixing a stale value, list every element the same reply draws, and assert all of them.
+  - When shared code also runs on the Agent, test the desktop against the previous build's reply.
+    Prefer the data in a reply to a total computed from it.
+  - Screenshots taken at multiples of a poll's period always catch the same moment. Buttons that
+    looked disabled for 15 s were disabled for 0.2 s every 5 s. Read the request times in the log
+    before writing down a duration.
+  - Mutate each new guard once. One that no check needs is either untested or not needed.
+
 ## Future Improvements
 
 Keep optional ideas separate from active work. An item in this list is not authorization to implement it.

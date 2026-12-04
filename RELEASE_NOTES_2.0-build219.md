@@ -28,7 +28,7 @@ Build 219 makes your infrastructure reusable. A Blueprint describes a whole setu
 - **View Install Plan couldn't show free disk space** for the AnxHost app's own entry ("Windows Desktop") when no Local Agent was running. It reads this PC's disk now.
 - **The Stream and Lines menus on a server's Console tab** dimmed and were disabled for a moment every two seconds, each time the log refreshed. They stay usable now.
 - **Selecting text in a window and letting go outside it** closed the window and lost what you had typed. Only a click on the background closes it now.
-- **Smaller fixes.** Cancelling New Folder or New File no longer shows a warning. Dialog text stays clear of the close button. Pages open at the top. Home and Sharing count every Playit tunnel. Home suggests installing Docker only when it's missing. Alerts name your computers, and backup retention is explained in words. An install plan says "size unknown" instead of "0 B".
+- **Smaller fixes.** Cancelling New Folder or New File no longer shows a warning. Dialog text stays clear of the close button. Pages open at the top. Home and Sharing count every Playit tunnel. Home shows the selected computer's containers without opening Docker first. Start, Refresh and Create Server in My Servers no longer flicker while the list updates. This PC's Agent shows its CPU use. Home suggests installing Docker only when it's missing. Alerts name your computers, and backup retention is explained in words. An install plan says "size unknown" instead of "0 B".
 
 ## Security
 
