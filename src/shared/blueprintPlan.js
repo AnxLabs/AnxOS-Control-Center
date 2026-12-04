@@ -107,7 +107,12 @@ function buildDeploymentPlan({ blueprint, catalog, facts = {}, node = {}, deploy
     .filter((entry) => entry.instanceId && (entry.createdByDeployment || (entry.installAttempted && entry.existedBefore === false)))
     .map((entry) => entry.instanceId));
 
-  if (!facts.reachable) {
+  // Servers run on an Agent, and Add Server refuses the app's own entry for the
+  // same reason. Installing there would create servers on the Local Agent
+  // while names, backups and clean-up read the app's own list.
+  if (node.local) {
+    findings.push(finding("block", "AGENT_REQUIRED", `${computerName} can't run servers by itself`, "Servers run on a computer's Agent. Go back and choose a computer with one. To use this PC, set up its Local Agent in Agent Control."));
+  } else if (!facts.reachable) {
     findings.push(finding("block", "AGENT_UNREACHABLE", `Can't reach ${computerName}`, facts.error || "AnxHost couldn't read this computer's Agent. Check it's on and connected, then review again."));
   }
   if (facts.reachable && facts.health && facts.health.mode && facts.health.mode !== "read-write") {

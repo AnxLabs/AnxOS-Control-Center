@@ -9,8 +9,9 @@
 //   B3 Rename changes the stored name; its title sits above its explanation
 //   B4 Duplicate of an example makes a user Blueprint
 //   B5 Deploy wizard: Computer -> Review shows the computer, steps and
-//      findings; Deploy stays disabled until the plan is acknowledged; closing
-//      the wizard deploys nothing (no deployment record written)
+//      findings; Deploy stays disabled until the plan is acknowledged; the
+//      app's own entry is refused because servers need an Agent; closing the
+//      wizard deploys nothing (no deployment record written)
 //   B6 every visible control on the page and in the editor is inside its
 //      nearest clipping box at 1280x800 and 900x640
 //   B7 Delete removes only the definition from blueprints.json
@@ -27,8 +28,9 @@
 //      backup value of 0, port text that isn't a number)
 //   B12 the library names the servers a service waits for, not their keys
 //   B13 a whole deployment in the app, with only the calls that install, save
-//      a schedule or delete replaced in the main process: approvals are asked
-//      again after another computer is checked, a partial result names the
+//      a schedule or delete replaced in the main process: Configure holds
+//      without the EULA, approvals are asked again after another computer is
+//      checked, a partial result names the
 //      server that failed, the open "What happened" list stays open, a retry's
 //      review says what is already installed and saves the missing schedule,
 //      and clean-up keeps a running container
@@ -282,41 +284,24 @@ async function run() {
     await page.keyboard.press("Escape");
     await waitFor(page, () => !document.querySelector('[data-testid="blueprints-deploy-wizard"]'), null, "wizard closes");
 
-    // B5 again on This PC with the Minecraft example: Configure refuses to go
-    // on without the EULA, and Deploy waits for the acknowledgement. Whether
-    // this PC can run it is its own business: a blocked plan is reported, not
-    // treated as a pass of the gates.
+    // B5 again on the app's own entry ("Windows Desktop"): servers need an
+    // Agent, so the review says so and goes no further. Configure and Approve
+    // are driven in B13 on a computer that can take the Blueprint.
     await page.locator('[data-testid="blueprints-card"][data-blueprint-id="builtin-minecraft-community"] [data-blueprint-action="deploy"]').click();
     await wizard.waitFor({ state: "visible", timeout: 10000 });
+    const hostChoice = await wizard.locator('label:has(input[value="application-host"])').innerText();
     await wizard.locator('input[name="blueprint-computer"][value="application-host"]').check();
     await wizard.locator('[data-blueprint-action="wizard-next"]').click();
-    await waitFor(page, () => Boolean(document.querySelector('[data-testid="blueprints-deploy-wizard"] .blueprint-wizard__computer-facts, [data-testid="blueprints-deploy-wizard"] .ahx-banner')), null, "local plan", 300);
-    const local = await page.evaluate(() => {
+    await waitFor(page, () => Boolean(document.querySelector('[data-testid="blueprints-deploy-wizard"] [data-finding-code], [data-testid="blueprints-deploy-wizard"] .ahx-banner')), null, "host plan", 300);
+    const host = await page.evaluate(() => {
       const dialog = document.querySelector('[data-testid="blueprints-deploy-wizard"]');
       return {
-        findings: [...dialog.querySelectorAll("[data-finding-code]")].map((item) => `${item.closest(".blueprint-findings")?.className.match(/--(\w+)/)?.[1]}:${item.dataset.findingCode}`),
+        blocks: [...dialog.querySelectorAll(".blueprint-findings--block [data-finding-code]")].map((item) => ({ code: item.dataset.findingCode, text: item.innerText.replace(/\s+/g, " ") })),
         nextDisabled: dialog.querySelector('[data-blueprint-action="wizard-next"]')?.disabled ?? true,
       };
     });
-    if (local.nextDisabled) {
-      check("B5", local.findings.includes("approve:EULA_REQUIRED") || local.findings.some((item) => item.startsWith("block:")), `This PC can't take the Minecraft example here (${local.findings.join(", ")}); the Configure and Approve gates were not reached in this run`);
-    } else {
-      await wizard.locator('[data-blueprint-action="wizard-next"]').click();
-      const eula = wizard.locator('label:has-text("Minecraft End User License Agreement") input');
-      await eula.waitFor({ state: "visible", timeout: 5000 });
-      await wizard.locator('[data-blueprint-action="wizard-next"]').click();
-      const stayed = await eula.isVisible();
-      await eula.check();
-      const dependency = wizard.locator('label:has-text("dependency installer") input');
-      if (await dependency.isVisible().catch(() => false)) await dependency.check();
-      await wizard.locator('[data-blueprint-action="wizard-next"]').click();
-      const confirm = wizard.locator('[data-blueprint-action="deploy-confirm"]');
-      await confirm.waitFor({ state: "visible", timeout: 5000 });
-      const disabledBefore = await confirm.isDisabled();
-      await wizard.locator("[data-blueprint-acknowledge]").check();
-      const enabledAfter = await confirm.isEnabled();
-      check("B5", stayed && disabledBefore && enabledAfter, `Configure held without the EULA (${stayed}); Deploy disabled until acknowledged (${disabledBefore} -> ${enabledAfter}); findings ${local.findings.join(", ")}`);
-    }
+    check("B5", host.nextDisabled && host.blocks.length === 1 && host.blocks[0].code === "AGENT_REQUIRED" && /Agent Control/.test(host.blocks[0].text) && /Agent/.test(hostChoice),
+      `the app's own entry is refused: "${host.blocks.map((item) => item.text).join(" | ")}"; its choice says "${hostChoice.replace(/\s+/g, " ")}"; Next disabled: ${host.nextDisabled}`);
     await page.keyboard.press("Escape");
     await waitFor(page, () => !document.querySelector('[data-testid="blueprints-deploy-wizard"]'), null, "wizard closes");
     check("B5", readStore("blueprint-deployments.json", "deployments").length === 0, "closing the wizards wrote no deployment record");
@@ -377,17 +362,27 @@ async function run() {
     const eulaBox = wizard.locator('label:has-text("Minecraft End User License Agreement") input');
     await page.locator(`[data-testid="blueprints-card"][data-blueprint-id="${stack.id}"] [data-blueprint-action="deploy"]`).click();
     await wizard.waitFor({ state: "visible", timeout: 10000 });
-    await wizard.locator('input[name="blueprint-computer"][value="application-host"]').check();
+    await wizard.locator('input[name="blueprint-computer"][value="qa"]').check();
     await nextStep();
     await planShown();
     await nextStep();
+    await eulaBox.waitFor({ state: "visible", timeout: 5000 });
+    await nextStep();
+    const heldWithoutEula = await eulaBox.isVisible() && !(await confirm.isVisible().catch(() => false));
     // The EULA box is ticked for the stand-in installer only; nothing is downloaded.
     await eulaBox.check();
     await dependencyBox.check();
     await nextStep();
+    const deployDisabledFirst = await confirm.isDisabled();
     await acknowledge.check();
+    const deployEnabledThen = await confirm.isEnabled();
     await backStep();
     await backStep();
+    await backStep();
+    // Another computer is checked (and refused), then the first one again.
+    await wizard.locator('input[name="blueprint-computer"][value="application-host"]').check();
+    await nextStep();
+    await waitFor(page, () => Boolean(document.querySelector('[data-testid="blueprints-deploy-wizard"] [data-finding-code="AGENT_REQUIRED"]')), null, "the other computer's plan", 200);
     await backStep();
     await wizard.locator('input[name="blueprint-computer"][value="qa"]').check();
     await nextStep();
@@ -440,6 +435,7 @@ async function run() {
     const afterRemove = await fakeState();
     const removedText = await deploymentCard.locator(".blueprint-deployment__service").first().innerText();
     const stackRecords = readStore("blueprint-deployments.json", "deployments").filter((entry) => entry.blueprintName === "QA stack");
+    check("B13", heldWithoutEula && deployDisabledFirst && deployEnabledThen, `Configure held without the EULA (${heldWithoutEula}); Deploy disabled until acknowledged (${deployDisabledFirst}), then enabled (${deployEnabledThen})`);
     check("B13", dependencyAskedAgain && acknowledgeAskedAgain, `after another computer was checked: programs asked again ${dependencyAskedAgain}, plan asked again ${acknowledgeAskedAgain}`);
     check("B13", /Skipped because Metrics One didn't install/.test(partialText) && /Backup schedule not saved: The Agent is busy/.test(partialText) && !/prometheus didn't|because prometheus/.test(partialText) && logStaysOpen,
       `partial result names the server that failed; "What happened" stays open: ${logStaysOpen}`);

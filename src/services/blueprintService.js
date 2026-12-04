@@ -18,7 +18,6 @@
 const crypto = require("crypto");
 const fs = require("fs");
 const path = require("path");
-const os = require("os");
 const model = require("../shared/blueprintModel");
 const { buildDeploymentPlan, serviceInstanceId } = require("../shared/blueprintPlan");
 
@@ -41,18 +40,6 @@ function blueprintError(code, message, details = {}) {
   error.code = code;
   error.details = details;
   return error;
-}
-
-// Free space on the drive that holds this app's data (where local servers
-// are created by default). Unknown rather than guessed when it can't be read.
-function localDisk() {
-  try {
-    const target = process.env.ANXHUB_CONFIG_DIR || os.homedir();
-    const stats = fs.statfsSync(target);
-    return { free: Number(stats.bavail) * Number(stats.bsize), total: Number(stats.blocks) * Number(stats.bsize) };
-  } catch {
-    return null;
-  }
 }
 
 // Real dependencies are loaded lazily so the module can be required (and
@@ -88,10 +75,6 @@ function deps() {
     },
     getAgentHealth: (config) => require("./agentClient").getHealth(config, { timeoutMs: 8000 }),
     getAgentSystem: (config) => require("./agentClient").getSystemStats(config),
-    localFacts: () => ({
-      health: { mode: "read-write", identity: { platform: process.platform, architecture: process.arch, hostname: os.hostname(), agentVersion: null } },
-      system: { platform: process.platform, cpu: { cores: os.cpus().length }, memory: { total: os.totalmem(), available: os.freemem() }, disk: localDisk() },
-    }),
   };
   return { ...real, ...depsOverride };
 }
@@ -446,14 +429,13 @@ async function collectFacts(blueprint, nodeId) {
     facts.error = error?.code === "NODE_NOT_FOUND" ? "That computer isn't connected to AnxHost any more." : (error?.message || "That computer can't be used.");
     return facts;
   }
+  // The app's own entry has no Agent. The plan blocks it (AGENT_REQUIRED), so
+  // there is nothing to read.
+  if (target.type !== "agent") return facts;
   try {
-    if (target.type === "agent") {
-      facts.health = await d.getAgentHealth(target.config);
-      facts.system = await d.getAgentSystem(target.config).catch(() => null);
-      facts.instanceRoot = facts.system?.instanceRoot || null;
-    } else {
-      Object.assign(facts, d.localFacts());
-    }
+    facts.health = await d.getAgentHealth(target.config);
+    facts.system = await d.getAgentSystem(target.config).catch(() => null);
+    facts.instanceRoot = facts.system?.instanceRoot || null;
     facts.reachable = true;
   } catch (error) {
     facts.error = error?.code === "AGENT_AUTH_FAILED"

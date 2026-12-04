@@ -5,7 +5,8 @@
 //   M  model: valid documents, strict keys, command-shaped fields, secret
 //      literals, path traversal in ids, cycles, port clashes, catalog
 //      compatibility, oversize and newer-format documents, export
-//   P  planning: unreachable, read-only, platform, ARM, Docker, dependencies,
+//   P  planning: unreachable, read-only, a computer without an Agent (the app
+//      itself), platform, ARM, Docker, dependencies,
 //      names and ports in use, memory and disk, EULA and secrets, estimates
 //   S  library: store, duplicate, rename, delete keeps deployments, import and
 //      export round trip, nothing secret written, save from servers
@@ -333,6 +334,17 @@ async function planChecks() {
     const backupOnly = planFor(doc, facts, { deployment: { id: "dep-1", services: [{ ...done, backup: { state: "failed" } }, { ...left, state: "done" }] } });
     assert.ok(backupOnly.steps[0].actions.some((action) => /every 6 hours/.test(action)), JSON.stringify(backupOnly.steps[0].actions));
   });
+  // Servers run on an Agent. Add Server refuses the app's own entry ("Windows
+  // Desktop"); a Blueprint took it, and its servers were created on the Local
+  // Agent while names, backups and clean-up read the app's own server list.
+  await check("P12", "the app's own entry can't take a Blueprint: servers need an Agent", () => {
+    const plan = planFor(base(), { reachable: false }, { node: { id: "application-host", name: "Windows Desktop", local: true } });
+    assert.ok(has(plan, "AGENT_REQUIRED", "block"));
+    assert.ok(!has(plan, "AGENT_UNREACHABLE", "block"), "nothing is unreachable: there is no Agent to reach");
+    assert.strictEqual(plan.canDeploy, false);
+    const entry = plan.findings.find((item) => item.code === "AGENT_REQUIRED");
+    assert.match(`${entry.title} ${entry.detail}`, /Windows Desktop[\s\S]*Agent Control/, "it says which computer and what to do");
+  });
   // RC1 acceptance: the review read "1 GB of Not set (Not set free now)" for
   // an offline computer. The plan now words both lines.
   await check("P9", "resource lines say \"not reported\" instead of a placeholder", () => {
@@ -485,6 +497,28 @@ async function deploymentChecks() {
     assert.strictEqual(state.installs.length, 0);
     const mc = await service.saveBlueprint({ ...base(), name: "MC", services: [{ key: "mc", name: "MC", templateId: "minecraft-paper" }] });
     await assert.rejects(service.deployBlueprint({ blueprintId: mc.id, nodeId: "node-1", approvals: { acknowledged: true } }), (error) => error.code === "EULA_REQUIRED");
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+  await check("D15", "a Blueprint is never deployed to the app's own entry, and nothing is read or installed for it", async () => {
+    const { dir, state, overrides } = freshService();
+    const calls = [];
+    const record = (name) => async () => { calls.push(name); return {}; };
+    service.configureBlueprintService({ configDir: dir, overrides: {
+      ...overrides,
+      getExecutionTarget: () => ({ type: "application-host", nodeId: "application-host" }),
+      getNodeName: () => "Windows Desktop",
+      listInstances: record("listInstances"),
+      getDockerSnapshot: record("getDockerSnapshot"),
+      getInstallPlanPreview: record("getInstallPlanPreview"),
+      getAgentHealth: record("getAgentHealth"),
+      getAgentSystem: record("getAgentSystem"),
+    } });
+    const saved = await service.saveBlueprint(base());
+    const plan = await service.planDeployment({ blueprintId: saved.id, nodeId: "application-host" });
+    assert.deepStrictEqual(plan.findings.filter((entry) => entry.severity === "block").map((entry) => entry.code), ["AGENT_REQUIRED"]);
+    await assert.rejects(service.deployBlueprint({ blueprintId: saved.id, nodeId: "application-host", approvals: { acknowledged: true }, secrets: {} }), (error) => error.code === "DEPLOYMENT_BLOCKED");
+    assert.deepStrictEqual(calls, []);
+    assert.strictEqual(state.installs.length, 0);
     fs.rmSync(dir, { recursive: true, force: true });
   });
   await check("D2", "services install in dependency order with backups; credentials are shown once and never written", async () => {

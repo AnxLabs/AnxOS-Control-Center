@@ -18,7 +18,7 @@
 //    address, which the app tests at startup; only the fresh-install suite
 //    lets the app create that file.
 // L6 a real-app suite fails when the guard in its app refused a connection or
-//    never loaded; a listed product defect is printed and doesn't fail it.
+//    never loaded, whoever made it.
 // L7 every script that launches the app uses that environment.
 const assert = require("assert");
 const fs = require("fs");
@@ -160,9 +160,9 @@ function checkRealAppGuard() {
   const leak = suite([{ loaded: true }, refusal("discoverLocalAgentNode")]);
   assert.strictEqual(leak.status, 1, "L6: a refused connection must fail the suite, even after process.exit(0)");
   assert.match(leak.stderr, /FAIL: the app under test[\s\S]*discoverLocalAgentNode/, "L6: the failure must name the caller");
-  const known = suite([{ loaded: true }, refusal("assertProviderInstallDiskSpace")]);
-  assert.strictEqual(known.status, 0, `L6: a listed product defect must not fail the suite: ${known.stderr}`);
-  assert.match(known.stderr, /known product defect[\s\S]*assertProviderInstallDiskSpace/, "L6: a listed product defect must be printed");
+  // This caller was excused until the Marketplace disk check was fixed.
+  const formerException = suite([{ loaded: true }, refusal("assertProviderInstallDiskSpace")]);
+  assert.strictEqual(formerException.status, 1, "L6: no caller is excused");
   const unguarded = suite([{ loaded: true }], 2);
   assert.strictEqual(unguarded.status, 1, "L6: an app that ran without the guard must fail the suite");
   console.log("L6 a real-app suite fails on a refusal or a missing guard: ok");

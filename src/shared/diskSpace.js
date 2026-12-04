@@ -1,3 +1,17 @@
+const fs = require("fs");
+const os = require("os");
+
+// Free space on the drive that holds this app's data. Null when it can't be
+// read: unknown, never guessed.
+function readLocalDiskSpace(target = process.env.ANXHUB_CONFIG_DIR || os.homedir()) {
+  try {
+    const stats = fs.statfsSync(target);
+    return { free: Number(stats.bavail) * Number(stats.bsize), total: Number(stats.blocks) * Number(stats.bsize) };
+  } catch {
+    return null;
+  }
+}
+
 function normalizeDiskEvidence(snapshot = {}) {
   const disk = snapshot.disk || snapshot.storage || snapshot.filesystem || snapshot.rootDisk || null;
   if (!disk || typeof disk !== "object") {
@@ -15,4 +29,4 @@ function normalizeDiskEvidence(snapshot = {}) {
   };
 }
 
-module.exports = { normalizeDiskEvidence };
+module.exports = { normalizeDiskEvidence, readLocalDiskSpace };

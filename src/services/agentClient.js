@@ -13,6 +13,7 @@ const {
   tokenFingerprint,
   writeAgentConfigSettings,
 } = require("../shared/agentTokenStore");
+const { readLocalDiskSpace } = require("../shared/diskSpace");
 const { CORRELATION_HEADER, currentCorrelationId } = require("../shared/structuredLogger");
 
 // V2-J bullet 2: desktop → Agent correlation. Every Agent request carries the
@@ -1200,7 +1201,18 @@ function enrichAgentAuthFailure(error) {
   );
 }
 
+// The app itself as a target (nodeService's "application-host"): the callers
+// pass { backendMode: "local" } with no address. There is no Agent to ask.
+function isApplicationHostConfig(configOverride = null) {
+  return trimValue(configOverride?.backendMode) === "local" && !trimValue(configOverride?.agentUrl || configOverride?.url);
+}
+
 async function getSystemStats(configOverride = null) {
+  // Without an address the request went to the default one, so a disk check
+  // for the app's own PC needed (and asked) an unrelated Local Agent.
+  if (isApplicationHostConfig(configOverride)) {
+    return { platform: process.platform, disk: readLocalDiskSpace() };
+  }
   try {
     return await requestJson("/api/v1/stats", {
       config: configOverride,
@@ -1828,7 +1840,9 @@ async function testConnection(configOverride = null) {
     const remoteFingerprint = payload?.tokenFingerprint || null;
     if (connected) {
       try {
-        await getSystemStats(configOverride);
+        // Always ask the Agent being tested: without an address, getSystemStats
+        // would answer for this PC and a wrong token would pass.
+        await getSystemStats(configOverride && { ...configOverride, agentUrl: config.url });
       } catch (protectedError) {
         const mismatchDetail = protectedError?.code === "UNAUTHORIZED" && remoteFingerprint
           ? ` Desktop fingerprint ${localFingerprint || "not configured"} does not match running Agent fingerprint ${remoteFingerprint}.`

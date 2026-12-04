@@ -939,7 +939,7 @@
         radio.checked = node.id === wizard.nodeId;
         radio.addEventListener("change", () => { wizard.nodeId = node.id; });
         const status = typeof getNodeStatusLabel === "function" ? (() => { try { return getNodeStatusLabel(node); } catch { return ""; } })() : "";
-        label.append(radio, el("strong", "", nodeName(node)), el("span", "blueprints-muted", node.kind === "application-host" ? "The PC running AnxHost" : status || "Connected computer"));
+        label.append(radio, el("strong", "", nodeName(node)), el("span", "blueprints-muted", node.kind === "application-host" ? "The AnxHost app on this PC, without an Agent" : status || "Connected computer"));
         list.append(label);
       });
       body.append(list);
@@ -982,7 +982,7 @@
       const fact = (label, value) => computer.append(el("dt", "", label), el("dd", "", value));
       fact("Computer", plan.computer.name);
       fact("System", `${plan.computer.platformLabel}${plan.computer.architecture ? ` (${plan.computer.architecture})` : ""}`);
-      fact("Agent", plan.computer.agentBuild || (plan.computer.local ? "This app" : "Not reported"));
+      fact("Agent", plan.computer.agentBuild || (plan.computer.local ? "None" : "Not reported"));
       if (plan.computer.cpuCores) fact("Processor", `${plan.computer.cpuCores} cores`);
       // The plan words these lines (blueprintPlan.describePlanResources), so a
       // figure the computer didn't report never shows as a placeholder.

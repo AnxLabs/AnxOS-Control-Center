@@ -6,15 +6,6 @@ const { isolateLocalAgentDiscovery } = require("../../test-helpers/pin-agent-roo
 
 const GUARD = path.join(__dirname, "..", "..", "test-helpers", "forbid-real-local-agent.js");
 
-// Requests that come from a known product defect, not from a test. They are
-// still refused and printed, but do not fail the suite. Remove an entry when
-// the product is fixed.
-const KNOWN_PRODUCT_CALLERS = [
-  // "This PC" as a Marketplace target: the disk check asks the default Agent
-  // address instead of reading this PC's own disk (older than Build 219).
-  "assertProviderInstallDiskSpace",
-];
-
 // Every app a suite launches from this checkout also loads the guard that
 // refuses connections to the real Local Agent's port (127.0.0.1:47131), so a
 // leak never reaches it. The suite never sees the app's exit code, so the
@@ -33,16 +24,9 @@ function readGuardLog() {
 function reportGuard() {
   const entries = readGuardLog();
   try { fs.rmSync(guardLog, { force: true }); } catch {}
-  const refusals = entries.filter((entry) => entry.target).map((entry) => {
-    const frames = (entry.stack || []).filter((frame) => !/node:|<anonymous>/.test(frame));
-    return { known: frames.some((frame) => KNOWN_PRODUCT_CALLERS.some((name) => frame.includes(`${name} `))), caller: frames.slice(0, 5).join("\n    ") };
-  });
-  const print = (title, list) => {
-    if (list.length) process.stderr.write(`\n[forbid-real-local-agent] ${title} (${list.length}, refused):\n  ${[...new Set(list.map((entry) => entry.caller))].join("\n  ")}\n`);
-  };
-  const leaks = refusals.filter((entry) => !entry.known);
-  print("known product defect reached for the real Local Agent", refusals.filter((entry) => entry.known));
-  print("FAIL: the app under test tried to reach the real Local Agent", leaks);
+  const leaks = entries.filter((entry) => entry.target)
+    .map((entry) => (entry.stack || []).filter((frame) => !/node:|<anonymous>/.test(frame)).slice(0, 5).join("\n    "));
+  if (leaks.length) process.stderr.write(`\n[forbid-real-local-agent] FAIL: the app under test tried to reach the real Local Agent (${leaks.length}, refused):\n  ${[...new Set(leaks)].join("\n  ")}\n`);
   const unguarded = guardedLaunches - entries.filter((entry) => entry.loaded).length;
   if (unguarded > 0) process.stderr.write(`\n[forbid-real-local-agent] FAIL: ${unguarded} app launch(es) ran without the guard.\n`);
   if (leaks.length || unguarded > 0) process.exitCode = 1;
